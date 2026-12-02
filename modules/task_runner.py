@@ -2,6 +2,8 @@ from modules.gemini_client import (
     initialize_model,
     generate_response,
     extract_text,
+    ConfigurationError,
+    GeminiClientError,
 )
 
 from modules.report_saver import save_report
@@ -19,55 +21,49 @@ def execute_task(
     """
     Execute an AI analysis task using Gemini and LangChain.
 
-    This function handles:
-    1. Gemini initialization
-    2. Prompt creation
-    3. LangChain execution
-    4. Response extraction
-    5. Report saving
-    6. Output validation
-    7. Token usage display
+    Handles model initialization, prompt creation, execution,
+    response extraction, report saving, output validation,
+    and token usage display.
     """
 
     print("\nInitializing Gemini...")
 
-    # Initialize the language model.
     try:
         llm = initialize_model()
 
-    except ValueError as error:
+    except ConfigurationError as error:
         print(f"\nConfiguration Error: {error}")
         return
 
-    try:
-        # Generate the prompt.
-        prompt = prompt_function()
+    except GeminiClientError as error:
+        print(f"\n{error}")
+        return
 
-        # Create LangChain processing pipeline.
+    try:
+        prompt = prompt_function()
         chain = prompt | llm
 
-        print(f"\nExecuting Task {task_number}: {task_description}...")
+        print(
+            f"\nExecuting Task {task_number}: "
+            f"{task_description}..."
+        )
         print("=" * 60)
 
-        # Generate AI response.
         response = generate_response(chain, {})
-
-        # Extract readable text.
         result = extract_text(response)
 
-        # Save the generated report.
         save_report(result, report_name)
 
-        # Display the report.
         print(f"\n{report_title}")
         print("=" * 60)
         print(result)
 
-        # Validate the generated output.
+        print("\nOUTPUT VALIDATION")
+        print("=" * 60)
+
         validation_results = validation_function(result)
         display_validation_results(validation_results)
 
-        # Display token usage.
         print("\nTOKEN USAGE")
         print("=" * 60)
 
@@ -78,5 +74,10 @@ def execute_task(
         else:
             print("Token usage information is unavailable.")
 
+    except GeminiClientError as error:
+        print(f"\n{error}")
+
     except Exception as error:
-        print(f"\nTask execution failed: {error}")
+        print("\nTask execution failed.")
+        print(f"Error type: {type(error).__name__}")
+        print("Please check the task configuration and try again.")
