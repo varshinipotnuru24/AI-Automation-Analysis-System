@@ -92,6 +92,13 @@ IMPORTANT TECHNICAL ACCURACY INSTRUCTIONS:
 - Explain current hardware limitations, noise, error correction
   challenges and scalability.
 - Explain that quantum computing is not itself an AI system.
+- Explain that quantum entanglement creates correlations
+  between quantum systems that cannot be explained by
+  classical physics.
+- Clearly state that entanglement cannot be used to transmit
+  information faster than light.
+- Never describe entanglement as a method of instantaneous
+  communication between distant systems.
 - Do not suggest replacing established safety mechanisms
   with experimental quantum technology.
 - Clearly distinguish AI automation from quantum-assisted

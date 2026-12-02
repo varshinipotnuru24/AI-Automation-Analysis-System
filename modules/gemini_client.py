@@ -11,9 +11,6 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RETRIES = 5
 
-SUPPORTED_STATUS_CODES = (
-    400, 401, 403, 408, 429, 500, 502, 503, 504
-)
 
 
 class ConfigurationError(Exception):

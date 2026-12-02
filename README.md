@@ -266,6 +266,18 @@ The application incorporates several basic security and reliability practices:
 - Generated reports use UTF-8 encoding.
 - Timestamp-based filenames reduce accidental report overwriting.
 
+## Automated Testing
+
+Automated tests help keep the application reliable as it changes by checking its validation, report-saving, task-execution, Gemini error-handling, and security-related behaviour. The suite uses Python's built-in `unittest` framework together with mocks and temporary directories.
+
+Run all tests from the project root:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Each `ok` result means a test passed; failures include the test name and details needed to investigate. The tests mock Gemini and file-system error paths, so they do not require a real Gemini API key, do not consume API credits, do not modify `.env`, and do not write reports outside temporary test directories.
+
 ## 13. Future Enhancements
 
 - Graphical user interface using Streamlit or React.

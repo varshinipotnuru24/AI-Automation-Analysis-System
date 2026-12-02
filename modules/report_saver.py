@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 
-def save_report(report: str, task_name: str) -> Path | None:
+def save_report(report: str, task_name: str | None) -> Path | None:
     """
     Save a generated report in the project's reports directory.
 
@@ -19,7 +19,7 @@ def save_report(report: str, task_name: str) -> Path | None:
     safe_task_name = re.sub(
         r"[^a-zA-Z0-9_-]",
         "_",
-        task_name
+        task_name if isinstance(task_name, str) else ""
     ).strip("_")
 
     if not safe_task_name:
@@ -30,14 +30,21 @@ def save_report(report: str, task_name: str) -> Path | None:
         "%Y%m%d_%H%M%S_%f"
     )
 
-    filename = f"{safe_task_name}_{timestamp}.txt"
-    file_path = reports_directory / filename
-
     try:
         reports_directory.mkdir(
             parents=True,
             exist_ok=True
         )
+
+        filename = f"{safe_task_name}_{timestamp}.txt"
+        file_path = reports_directory / filename
+        suffix = 1
+
+        while file_path.exists():
+            file_path = reports_directory / (
+                f"{safe_task_name}_{timestamp}_{suffix}.txt"
+            )
+            suffix += 1
 
         file_path.write_text(
             report,
