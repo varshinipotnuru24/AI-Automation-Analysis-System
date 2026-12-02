@@ -1,24 +1,31 @@
-
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 
+# Application configuration
+MODEL_NAME = "gemini-3.5-flash-lite"
+MAX_RETRIES = 5
+
+SUPPORTED_STATUS_CODES = (
+    400, 401, 403, 408, 429, 500, 502, 503, 504
+)
+
+
 class ConfigurationError(Exception):
-    """Raised when the application configuration is invalid."""
+    """Raised when application configuration is invalid."""
 
 
 class GeminiClientError(Exception):
     """Raised when Gemini initialization or execution fails."""
 
 
-def get_status_code(error):
-    """
-    Extract the HTTP status code from an exception.
-    """
+def get_status_code(error: Exception) -> int | None:
+    """Extract an HTTP status code from an exception."""
 
     status_code = getattr(error, "status_code", None)
 
@@ -34,7 +41,6 @@ def get_status_code(error):
     if isinstance(status_code, int):
         return status_code
 
-    # Fallback: check the exception message.
     match = re.search(
         r"\b(400|401|403|408|429|500|502|503|504)\b",
         str(error)
@@ -43,62 +49,32 @@ def get_status_code(error):
     return int(match.group(1)) if match else None
 
 
-def get_friendly_error_message(error):
-    """
-    Convert technical errors into user-friendly messages.
-    """
+def get_friendly_error_message(error: Exception) -> str:
+    """Convert technical errors into user-friendly messages."""
 
     status_code = get_status_code(error)
 
     error_messages = {
-        400: (
-            "Invalid API request. "
-            "Check the model configuration and request parameters."
-        ),
-        401: (
-            "Authentication failed. "
-            "Check whether your Gemini API key is valid."
-        ),
-        403: (
-            "Access denied. "
-            "Check your API permissions and project configuration."
-        ),
-        408: (
-            "The request timed out. "
-            "Check your internet connection and try again."
-        ),
-        429: (
-            "API rate limit or quota exceeded. "
-            "Wait before trying again."
-        ),
-        500: (
-            "Gemini encountered a server error. "
-            "Please try again later."
-        ),
-        502: (
-            "Gemini service is temporarily unavailable. "
-            "Please try again later."
-        ),
-        503: (
-            "Gemini service is temporarily unavailable. "
-            "Please try again later."
-        ),
-        504: (
-            "The request timed out. "
-            "Please try again later."
-        ),
+        400: "Invalid API request. Check model configuration.",
+        401: "Authentication failed. Check your Gemini API key.",
+        403: "Access denied. Check API permissions.",
+        408: "Request timed out. Check your internet connection.",
+        429: "API rate limit or quota exceeded. Try again later.",
+        500: "Gemini server error. Please try again later.",
+        502: "Gemini service is temporarily unavailable.",
+        503: "Gemini service is temporarily unavailable.",
+        504: "Request timed out. Please try again later.",
     }
 
     return error_messages.get(
         status_code,
-        "An unexpected Gemini or network error occurred. "
-        "Check your connection and try again."
+        "An unexpected Gemini or network error occurred."
     )
 
 
-def initialize_model():
+def initialize_model() -> ChatGoogleGenerativeAI:
     """
-    Initialize and return the Gemini language model.
+    Initialize the Gemini language model securely.
 
     Raises:
         ConfigurationError: If the API key is missing.
@@ -108,24 +84,26 @@ def initialize_model():
     project_directory = Path(__file__).resolve().parent.parent
     env_path = project_directory / ".env"
 
-    load_dotenv(dotenv_path=env_path)
+    # Preserve existing system environment variables.
+    load_dotenv(
+        dotenv_path=env_path,
+        override=False
+    )
 
     api_key = os.getenv("GOOGLE_API_KEY")
 
     if not api_key or not api_key.strip():
         raise ConfigurationError(
             "GOOGLE_API_KEY is missing or empty. "
-            "Check your .env file."
+            "Check your .env configuration."
         )
 
     try:
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-3.5-flash-lite",
+        return ChatGoogleGenerativeAI(
+            model=MODEL_NAME,
             google_api_key=api_key.strip(),
-            max_retries=5,
+            max_retries=MAX_RETRIES,
         )
-
-        return llm
 
     except Exception as error:
         message = get_friendly_error_message(error)
@@ -135,12 +113,12 @@ def initialize_model():
         ) from None
 
 
-def generate_response(chain, inputs):
+def generate_response(chain: Any, inputs: dict) -> Any:
     """
-    Execute a LangChain pipeline and return the model response.
+    Execute a LangChain pipeline.
 
     Raises:
-        GeminiClientError: If Gemini execution fails.
+        GeminiClientError: If model execution fails.
     """
 
     try:
@@ -154,14 +132,11 @@ def generate_response(chain, inputs):
         ) from None
 
 
-def extract_text(response):
+def extract_text(response: Any) -> str:
     """
     Extract readable text from a LangChain AIMessage.
 
     Supports string and list-based response content.
-
-    Raises:
-        ValueError: If the response contains no usable text.
     """
 
     if response is None:

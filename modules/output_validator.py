@@ -1,12 +1,8 @@
-
 import re
 
 
-def extract_section(text, keyword):
-    """
-    Extract a report section using its heading.
-    Stop when the next Markdown heading is encountered.
-    """
+def extract_section(text: str, keyword: str) -> str:
+    """Extract a Markdown section using its heading."""
 
     lines = text.splitlines()
     section_lines = []
@@ -18,7 +14,6 @@ def extract_section(text, keyword):
         if stripped_line.startswith("#"):
             heading = stripped_line.lstrip("#").strip()
 
-            # Match the keyword as a complete word.
             if re.search(
                 rf"\b{re.escape(keyword)}\b",
                 heading,
@@ -34,37 +29,39 @@ def extract_section(text, keyword):
             section_lines.append(line)
 
     return "\n".join(section_lines)
- 
 
-def get_numbered_items(section):
-    """
-    Extract the numbers of items that begin with a bold title.
-    """
 
-    pattern = r"^\s*(\d+)[\.\)]\s+\*\*"
+def get_numbered_items(section: str) -> list[int]:
+    """Extract correctly formatted numbered items."""
+
+    pattern = r"^\s*(\d+)[\.\)]\s+\*\*([^*]+)\*\*"
     matches = re.findall(pattern, section, re.MULTILINE)
 
-    return [int(number) for number in matches]
+    return [
+        int(number)
+        for number, title in matches
+        if title.strip()
+    ]
 
 
-def validate_five_items(text, section_name):
-    """
-    Validate whether a section contains exactly five
-    consecutively numbered items from 1 to 5.
-    """
+def validate_five_items(
+    text: str,
+    section_name: str
+) -> tuple[bool, str]:
+    """Validate exactly five numbered items with non-empty titles."""
 
     section = extract_section(text, section_name)
 
-    if not section:
-        return False, f"{section_name} section not found."
+    if not section.strip():
+        return False, f"{section_name} section not found or empty."
 
     numbers = get_numbered_items(section)
-
     expected_numbers = [1, 2, 3, 4, 5]
 
     if numbers == expected_numbers:
         return True, (
-            f"{section_name}: Exactly 5 correctly numbered items found."
+            f"{section_name}: Exactly five numbered items "
+            "with non-empty titles found."
         )
 
     return False, (
@@ -73,67 +70,96 @@ def validate_five_items(text, section_name):
     )
 
 
-def validate_task1(text):
-    results = [
+def validate_task1(text: str) -> list:
+    """Validate the e-commerce automation report."""
+
+    return [
         validate_five_items(text, "Advantages"),
         validate_five_items(text, "Disadvantages"),
     ]
 
-    return results
 
+def validate_task2(text: str) -> list:
+    """Validate the medical automation report."""
 
-def validate_task2(text):
-    """
-    Validate medical report.
-    """
-
-    results = [
+    return [
         validate_five_items(text, "Advantages"),
         validate_five_items(text, "Disadvantages"),
     ]
 
-    return results
 
+def validate_task3(text: str) -> tuple[bool, str]:
+    """Validate exactly five complete comparison dimensions."""
 
-def validate_task3(text):
-    """
-    Validate AI vs Quantum Computing comparison table.
-    """
+    section = extract_section(
+        text,
+        "Quantum Computing Comparison"
+    )
 
-    section = extract_section(text, "Quantum Computing Comparison")
+    if not section.strip():
+        return False, "Comparison section not found or empty."
 
-    if not section:
-        return False, "Comparison section not found."
+    table_rows = []
 
-    table_rows = [
-        line for line in section.splitlines()
-        if line.strip().startswith("|")
-        and not re.match(r"^\s*\|[\s:\-|]+\|\s*$", line)
-    ]
+    for line in section.splitlines():
 
-    # First table row contains column headings.
-    comparison_count = max(0, len(table_rows) - 1)
+        stripped_line = line.strip()
 
-    if comparison_count == 5:
-        return True, "Comparison table: Exactly 5 dimensions found."
+        if not stripped_line.startswith("|"):
+            continue
 
-    return False, (
-        f"Comparison table: Expected 5 dimensions, "
-        f"but found {comparison_count}."
+        # Ignore Markdown separator rows.
+        if re.fullmatch(
+            r"\|[\s:\-|]+\|",
+            stripped_line
+        ):
+            continue
+
+        cells = [
+            cell.strip()
+            for cell in stripped_line.strip("|").split("|")
+        ]
+
+        table_rows.append(cells)
+
+    if len(table_rows) != 6:
+        return False, (
+            "Comparison table: Expected one header "
+            f"and five data rows, but found {len(table_rows)} rows."
+        )
+
+    header = table_rows[0]
+    data_rows = table_rows[1:]
+
+    if len(header) < 2 or any(not cell for cell in header):
+        return False, "Comparison table contains an invalid header."
+
+    for index, row in enumerate(data_rows, start=1):
+
+        if len(row) != len(header):
+            return False, (
+                f"Comparison dimension {index} has an "
+                "incorrect number of columns."
+            )
+
+        if any(not cell for cell in row):
+            return False, (
+                f"Comparison dimension {index} "
+                "contains an empty cell."
+            )
+
+    return True, (
+        "Comparison table: Exactly five complete "
+        "comparison dimensions found."
     )
 
 
-
-def display_validation_results(results):
-    """
-    Display validation results in the terminal.
-    Accepts either a single tuple or a list of tuples.
-    """
+def display_validation_results(results) -> bool:
+    """Display validation results and return overall status."""
 
     print("\nOUTPUT VALIDATION RESULTS")
     print("=" * 50)
 
-    # Convert a single validation tuple into a list.
     if isinstance(results, tuple):
         results = [results]
 
