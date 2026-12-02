@@ -100,27 +100,12 @@ The application follows a modular architecture.
 
 **Execution Flow:**
 
-User  
-↓  
-Main Menu (`main.py`)  
-↓  
-Task Selection  
-↓  
-Task Runner (`modules/task_runner.py`)  
-↓  
-Prompt Templates (`prompts/`)  
-↓  
-LangChain Processing Chain  
-↓  
-Google Gemini AI  
-↓  
-Response Extraction  
-↓  
-Report Saving (`modules/report_saver.py`)  
-↓  
-Output Validation (`modules/output_validator.py`)  
-↓  
-Final Report and Token Usage
+```text
+User -> main.py -> task selection -> modules/task_runner.py
+     -> prompts/ -> LangChain prompt | Gemini model chain
+     -> response extraction -> reports/ -> output validation
+     -> displayed report and token-usage metadata (when available)
+```
 
 ### Main Modules
 
@@ -134,33 +119,33 @@ Final Report and Token Usage
 ## 8. Project Structure
 
 ```text
-sethu_ai/
-│
-├── prompts/
-│   ├── __init__.py
-│   ├── ecommerce_prompt.py
-│   ├── medical_prompt.py
-│   └── quantum_prompt.py
-│
-├── modules/
-│   ├── __init__.py
-│   ├── gemini_client.py
-│   ├── output_validator.py
-│   ├── report_saver.py
-│   └── task_runner.py
-│
-├── reports/
-│
-├── run_task1.py
-├── run_task2.py
-├── run_task3.py
-├── main.py
-│
-├── requirements.txt
-├── .gitignore
-├── .env
-└── README.md
+AI-Automation-Analysis-System/
+|-- prompts/
+|   |-- ecommerce_prompt.py
+|   |-- medical_prompt.py
+|   `-- quantum_prompt.py
+|-- modules/
+|   |-- gemini_client.py
+|   |-- output_validator.py
+|   |-- report_saver.py
+|   `-- task_runner.py
+|-- tests/
+|   |-- test_gemini_client.py
+|   |-- test_output_validator.py
+|   |-- test_report_saver.py
+|   `-- test_task_runner.py
+|-- reports/                 # generated reports (ignored by Git)
+|-- main.py
+|-- run_task1.py
+|-- run_task2.py
+|-- run_task3.py
+|-- requirements.txt
+|-- .env.example
+|-- .gitignore
+`-- README.md
 ```
+
+The local `.env` file is intentionally not listed: it holds a private API key and is ignored by Git.
 
 ## 9. Installation and Setup
 
@@ -174,13 +159,13 @@ sethu_ai/
 ### Step 1: Clone the Repository
 
 ```bash
-git clone <your-github-repository-url>
+git clone https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git
 ```
 
 Navigate into the project directory:
 
 ```bash
-cd sethu_ai
+cd AI-Automation-Analysis-System
 ```
 
 ### Step 2: Create a Virtual Environment
@@ -203,17 +188,19 @@ pip install -r requirements.txt
 
 ### Step 4: Configure the API Key
 
-Create a `.env` file in the project root directory.
+The repository provides `.env.example` as a safe template. Create your own local `.env` file from it:
 
-Add your Gemini API key:
-
-```env
-GOOGLE_API_KEY=your_gemini_api_key
+```powershell
+Copy-Item .env.example .env
 ```
 
-Replace the placeholder with your actual API key.
+Then add your own Gemini API key to `.env`:
 
-**Important:** Never upload your `.env` file or API key to GitHub.
+```env
+GOOGLE_API_KEY=your_gemini_api_key_here
+```
+
+Replace only the placeholder locally. **Never commit or upload `.env` or an API key to GitHub.**
 
 ### Step 5: Run the Application
 
@@ -268,7 +255,7 @@ The application incorporates several basic security and reliability practices:
 
 ## Automated Testing
 
-Automated tests help keep the application reliable as it changes by checking its validation, report-saving, task-execution, Gemini error-handling, and security-related behaviour. The suite uses Python's built-in `unittest` framework together with mocks and temporary directories.
+Automated tests help keep the application reliable as it changes. The suite uses Python's built-in `unittest` framework together with mocks and temporary directories.
 
 Run all tests from the project root:
 
@@ -276,7 +263,9 @@ Run all tests from the project root:
 python -m unittest discover -s tests -v
 ```
 
-Each `ok` result means a test passed; failures include the test name and details needed to investigate. The tests mock Gemini and file-system error paths, so they do not require a real Gemini API key, do not consume API credits, do not modify `.env`, and do not write reports outside temporary test directories.
+Each `ok` result means a test passed; failures include the test name and details needed to investigate. Coverage includes the Gemini client, output validation, report saving, task execution, error handling, and security-related behaviour such as safe filenames and secret-safe error messages.
+
+The tests mock Gemini and file-system error paths, so they do not require a real Gemini API key or a real Gemini API call, do not consume API credits, do not modify `.env`, and do not write reports outside their temporary test directories.
 
 ## 13. Future Enhancements
 
