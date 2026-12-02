@@ -1,41 +1,56 @@
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+import re
 
 
-def save_report(report, task_name):
+def save_report(report: str, task_name: str) -> Path | None:
     """
-    Save the generated report as a text file.
-
-    Args:
-        report (str): Generated report content.
-        task_name (str): Name of the task.
+    Save a generated report in the project's reports directory.
 
     Returns:
-        Path or None: Saved file path, or None if saving fails.
+        Path: Location of the saved report.
+        None: If saving fails.
     """
 
+    project_directory = Path(__file__).resolve().parent.parent
+    reports_directory = project_directory / "reports"
+
+    # Sanitize the report filename.
+    safe_task_name = re.sub(
+        r"[^a-zA-Z0-9_-]",
+        "_",
+        task_name
+    ).strip("_")
+
+    if not safe_task_name:
+        safe_task_name = "report"
+
+    # Include microseconds to reduce filename collisions.
+    timestamp = datetime.now().strftime(
+        "%Y%m%d_%H%M%S_%f"
+    )
+
+    filename = f"{safe_task_name}_{timestamp}.txt"
+    file_path = reports_directory / filename
+
     try:
-        # Create the reports directory.
-        reports_directory = Path("reports")
-        reports_directory.mkdir(exist_ok=True)
+        reports_directory.mkdir(
+            parents=True,
+            exist_ok=True
+        )
 
-        # Generate a unique filename using the current date and time.
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"{task_name}_{timestamp}.txt"
-
-        # Create the complete file path.
-        file_path = reports_directory / filename
-
-        # Write the report into the file.
-        file_path.write_text(report, encoding="utf-8")
+        file_path.write_text(
+            report,
+            encoding="utf-8"
+        )
 
         print("\nREPORT SAVED SUCCESSFULLY!")
-        print(f"Location: {file_path.resolve()}")
+        print(f"Location: {file_path}")
 
         return file_path
 
-    except OSError as error:
-        print("\nUnable to save the report.")
-        print(f"Error: {error}")
+    except OSError:
+        print("\nERROR: Unable to save the report.")
+        print("Check the directory permissions and available disk space.")
 
         return None

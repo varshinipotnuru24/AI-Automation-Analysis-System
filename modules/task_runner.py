@@ -1,3 +1,5 @@
+from typing import Any, Callable
+
 from modules.gemini_client import (
     initialize_model,
     generate_response,
@@ -11,19 +13,18 @@ from modules.output_validator import display_validation_results
 
 
 def execute_task(
-    task_number,
-    task_description,
-    report_name,
-    report_title,
-    prompt_function,
-    validation_function
-):
+    task_number: int,
+    task_description: str,
+    report_name: str,
+    report_title: str,
+    prompt_function: Callable[[], Any],
+    validation_function: Callable[[str], Any]
+) -> None:
     """
     Execute an AI analysis task using Gemini and LangChain.
 
     Handles model initialization, prompt creation, execution,
-    response extraction, report saving, output validation,
-    and token usage display.
+    response extraction, report saving and output validation.
     """
 
     print("\nInitializing Gemini...")
@@ -47,12 +48,20 @@ def execute_task(
             f"\nExecuting Task {task_number}: "
             f"{task_description}..."
         )
+
         print("=" * 60)
 
         response = generate_response(chain, {})
         result = extract_text(response)
 
-        save_report(result, report_name)
+        # Save the report and check whether saving succeeded.
+        report_path = save_report(result, report_name)
+
+        if report_path is None:
+            print(
+                "\nWARNING: The report could not be saved. "
+                "The generated result will still be displayed."
+            )
 
         print(f"\n{report_title}")
         print("=" * 60)
@@ -67,7 +76,11 @@ def execute_task(
         print("\nTOKEN USAGE")
         print("=" * 60)
 
-        usage_metadata = getattr(response, "usage_metadata", None)
+        usage_metadata = getattr(
+            response,
+            "usage_metadata",
+            None
+        )
 
         if usage_metadata:
             print(usage_metadata)
@@ -80,4 +93,7 @@ def execute_task(
     except Exception as error:
         print("\nTask execution failed.")
         print(f"Error type: {type(error).__name__}")
-        print("Please check the task configuration and try again.")
+        print(
+            "Please check the task configuration "
+            "and try again."
+        )
