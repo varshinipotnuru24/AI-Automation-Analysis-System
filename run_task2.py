@@ -1,5 +1,5 @@
-from modules.task_runner import execute_task
 from modules.output_validator import validate_task2
+from modules.task_runner import execute_task
 from prompts.medical_prompt import get_medical_prompt
 
 TASK_CONFIG = {

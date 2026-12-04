@@ -1,5 +1,5 @@
-from modules.task_runner import execute_task
 from modules.output_validator import validate_task3
+from modules.task_runner import execute_task
 from prompts.quantum_prompt import get_quantum_prompt
 
 TASK_CONFIG = {

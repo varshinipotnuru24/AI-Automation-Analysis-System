@@ -1,5 +1,5 @@
-from modules.task_runner import execute_task
 from modules.output_validator import validate_task1
+from modules.task_runner import execute_task
 from prompts.ecommerce_prompt import get_ecommerce_prompt
 
 TASK_CONFIG = {

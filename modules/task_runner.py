@@ -1,19 +1,18 @@
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from modules.gemini_client import (
-    initialize_model,
-    generate_response,
-    extract_text,
     ConfigurationError,
     GeminiClientError,
+    extract_text,
+    generate_response,
+    initialize_model,
 )
-
-from modules.report_saver import save_report
 from modules.output_validator import display_validation_results
-
+from modules.report_saver import save_report
 
 logger = logging.getLogger(__name__)
 
@@ -39,12 +38,7 @@ def run_task(
     prompt_function: Callable[[], Any],
     validation_function: Callable[[str], Any],
 ) -> TaskResult:
-    """
-    Execute an AI analysis task and return a UI-friendly result.
-
-    This function contains no presentation-specific logic, so it can be used
-    by the command-line application and the Streamlit interface.
-    """
+    """Execute an AI analysis task and return a UI-friendly result."""
 
     try:
         llm = initialize_model()
@@ -97,7 +91,7 @@ def run_task(
             error_kind="gemini",
         )
 
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         logger.error(
             "Unexpected task execution failure. "
             "Task number: %s, Exception type: %s",

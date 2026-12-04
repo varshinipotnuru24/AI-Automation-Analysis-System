@@ -7,8 +7,6 @@ from typing import Any
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-
-# Application configuration
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RETRIES = 5
 
@@ -72,18 +70,11 @@ def get_friendly_error_message(error: Exception) -> str:
 
 
 def initialize_model() -> ChatGoogleGenerativeAI:
-    """
-    Initialize the Gemini language model securely.
-
-    Raises:
-        ConfigurationError: If the API key is missing.
-        GeminiClientError: If model initialization fails.
-    """
+    """Initialize the Gemini language model securely."""
 
     project_directory = Path(__file__).resolve().parent.parent
     env_path = project_directory / ".env"
 
-    # Preserve existing system environment variables.
     load_dotenv(
         dotenv_path=env_path,
         override=False,
@@ -104,7 +95,7 @@ def initialize_model() -> ChatGoogleGenerativeAI:
             max_retries=MAX_RETRIES,
         )
 
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         logger.error(
             "Gemini initialization failed. "
             "Exception type: %s, Status code: %s",
@@ -119,18 +110,16 @@ def initialize_model() -> ChatGoogleGenerativeAI:
         ) from None
 
 
-def generate_response(chain: Any, inputs: dict) -> Any:
-    """
-    Execute a LangChain pipeline.
-
-    Raises:
-        GeminiClientError: If model execution fails.
-    """
+def generate_response(
+    chain: Any,
+    inputs: dict[str, Any],
+) -> Any:
+    """Execute a LangChain pipeline."""
 
     try:
         return chain.invoke(inputs)
 
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         logger.error(
             "Gemini request failed. "
             "Exception type: %s, Status code: %s",
@@ -146,11 +135,7 @@ def generate_response(chain: Any, inputs: dict) -> Any:
 
 
 def extract_text(response: Any) -> str:
-    """
-    Extract readable text from a LangChain AIMessage.
-
-    Supports string and list-based response content.
-    """
+    """Extract readable text from a LangChain AIMessage."""
 
     if response is None:
         raise ValueError("Gemini returned an empty response.")
@@ -176,7 +161,7 @@ def extract_text(response: Any) -> str:
         result = "\n".join(text_parts).strip()
 
     else:
-        raise ValueError(
+        raise TypeError(
             "Gemini returned an unsupported response format."
         )
 

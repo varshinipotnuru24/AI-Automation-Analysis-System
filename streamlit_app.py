@@ -9,7 +9,6 @@ from run_task1 import TASK_CONFIG as ECOMMERCE_TASK
 from run_task2 import TASK_CONFIG as MEDICAL_TASK
 from run_task3 import TASK_CONFIG as QUANTUM_TASK
 
-
 st.set_page_config(
     page_title="AI Automation Analysis System",
     layout="wide",
