@@ -208,6 +208,34 @@ Replace only the placeholder locally. **Never commit or upload `.env` or an API 
 python main.py
 ```
 
+### Streamlit Web Application
+
+The project also includes a Streamlit dashboard that reuses the existing
+Gemini, validation, and report-saving pipeline.
+
+Activate the virtual environment on Windows PowerShell:
+
+```powershell
+venv\Scripts\Activate.ps1
+```
+
+Install the project dependencies (including Streamlit):
+
+```powershell
+pip install -r requirements.txt
+```
+
+Launch the web application from the project root:
+
+```powershell
+streamlit run streamlit_app.py
+```
+
+The dashboard preserves the latest generated report during normal Streamlit
+reruns and provides a UTF-8 text download button. Gemini credentials continue
+to be loaded from the existing environment configuration; do not enter or
+expose API keys in the interface.
+
 ## 10. Application Usage
 
 After executing `main.py`, an interactive menu appears.
