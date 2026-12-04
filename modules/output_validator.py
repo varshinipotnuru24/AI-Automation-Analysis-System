@@ -4,6 +4,9 @@ import re
 def extract_section(text: str, keyword: str) -> str:
     """Extract a Markdown section using its heading."""
 
+    if not isinstance(text, str) or not text.strip():
+        return ""
+
     lines = text.splitlines()
     section_lines = []
     section_found = False
@@ -13,16 +16,17 @@ def extract_section(text: str, keyword: str) -> str:
 
         if stripped_line.startswith("#"):
             heading = stripped_line.lstrip("#").strip()
+            heading = re.sub(r"\s+#+$", "", heading).strip()
 
             if re.search(
                 rf"\b{re.escape(keyword)}\b",
                 heading,
-                re.IGNORECASE
+                re.IGNORECASE,
             ):
                 section_found = True
                 continue
 
-            elif section_found:
+            if section_found:
                 break
 
         elif section_found:
@@ -32,7 +36,10 @@ def extract_section(text: str, keyword: str) -> str:
 
 
 def get_numbered_items(section: str) -> list[int]:
-    """Extract correctly formatted numbered items."""
+    """Extract numbered items with non-empty bold titles."""
+
+    if not isinstance(section, str):
+        return []
 
     pattern = r"^\s*(\d+)[\.\)]\s+\*\*([^*]+)\*\*"
     matches = re.findall(pattern, section, re.MULTILINE)
@@ -46,9 +53,12 @@ def get_numbered_items(section: str) -> list[int]:
 
 def validate_five_items(
     text: str,
-    section_name: str
+    section_name: str,
 ) -> tuple[bool, str]:
-    """Validate exactly five numbered items with non-empty titles."""
+    """Validate exactly five sequentially numbered items."""
+
+    if not isinstance(text, str) or not text.strip():
+        return False, "Invalid or empty report content."
 
     section = extract_section(text, section_name)
 
@@ -70,7 +80,7 @@ def validate_five_items(
     )
 
 
-def validate_task1(text: str) -> list:
+def validate_task1(text: str) -> list[tuple[bool, str]]:
     """Validate the e-commerce automation report."""
 
     return [
@@ -79,7 +89,7 @@ def validate_task1(text: str) -> list:
     ]
 
 
-def validate_task2(text: str) -> list:
+def validate_task2(text: str) -> list[tuple[bool, str]]:
     """Validate the medical automation report."""
 
     return [
@@ -89,11 +99,14 @@ def validate_task2(text: str) -> list:
 
 
 def validate_task3(text: str) -> tuple[bool, str]:
-    """Validate exactly five complete comparison dimensions."""
+    """Validate exactly five comparison dimensions."""
+
+    if not isinstance(text, str) or not text.strip():
+        return False, "Invalid or empty report content."
 
     section = extract_section(
         text,
-        "Quantum Computing Comparison"
+        "Quantum Computing Comparison",
     )
 
     if not section.strip():
@@ -102,17 +115,13 @@ def validate_task3(text: str) -> tuple[bool, str]:
     table_rows = []
 
     for line in section.splitlines():
-
         stripped_line = line.strip()
 
         if not stripped_line.startswith("|"):
             continue
 
         # Ignore Markdown separator rows.
-        if re.fullmatch(
-            r"\|[\s:\-|]+\|",
-            stripped_line
-        ):
+        if re.fullmatch(r"\|[\s:\-|]+\|", stripped_line):
             continue
 
         cells = [
@@ -122,6 +131,7 @@ def validate_task3(text: str) -> tuple[bool, str]:
 
         table_rows.append(cells)
 
+    # One header row and exactly five data rows.
     if len(table_rows) != 6:
         return False, (
             "Comparison table: Expected one header "
@@ -135,7 +145,6 @@ def validate_task3(text: str) -> tuple[bool, str]:
         return False, "Comparison table contains an invalid header."
 
     for index, row in enumerate(data_rows, start=1):
-
         if len(row) != len(header):
             return False, (
                 f"Comparison dimension {index} has an "
@@ -154,7 +163,9 @@ def validate_task3(text: str) -> tuple[bool, str]:
     )
 
 
-def display_validation_results(results) -> bool:
+def display_validation_results(
+    results: list[tuple[bool, str]] | tuple[bool, str],
+) -> bool:
     """Display validation results and return overall status."""
 
     print("\nOUTPUT VALIDATION RESULTS")
@@ -166,9 +177,7 @@ def display_validation_results(results) -> bool:
     all_valid = True
 
     for is_valid, message in results:
-
         status = "PASS" if is_valid else "FAIL"
-
         print(f"[{status}] {message}")
 
         if not is_valid:

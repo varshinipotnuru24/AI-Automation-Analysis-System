@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -12,6 +13,9 @@ from modules.gemini_client import (
 
 from modules.report_saver import save_report
 from modules.output_validator import display_validation_results
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -68,10 +72,11 @@ def run_task(
 
         report_path = save_report(result, report_name)
         validation_results = validation_function(result)
+
         usage_metadata = getattr(
             response,
             "usage_metadata",
-            None
+            None,
         )
 
         if isinstance(validation_results, tuple):
@@ -92,7 +97,14 @@ def run_task(
             error_kind="gemini",
         )
 
-    except Exception:
+    except Exception as error:
+        logger.error(
+            "Unexpected task execution failure. "
+            "Task number: %s, Exception type: %s",
+            task_number,
+            type(error).__name__,
+        )
+
         return TaskResult(
             success=False,
             error_message=(
@@ -127,8 +139,10 @@ def execute_task(
     if not task_result.success:
         if task_result.error_kind == "configuration":
             print(f"\nConfiguration Error: {task_result.error_message}")
+
         elif task_result.error_kind == "gemini":
             print(f"\n{task_result.error_message}")
+
         else:
             print("\nTask execution failed.")
             print("Please check the task configuration and try again.")
@@ -150,6 +164,7 @@ def execute_task(
 
     print("\nOUTPUT VALIDATION")
     print("=" * 60)
+
     display_validation_results(task_result.validation_results or [])
 
     print("\nTOKEN USAGE")

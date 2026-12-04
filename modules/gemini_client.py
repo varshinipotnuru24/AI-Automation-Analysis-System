@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from pathlib import Path
@@ -11,6 +12,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RETRIES = 5
 
+logger = logging.getLogger(__name__)
 
 
 class ConfigurationError(Exception):
@@ -40,7 +42,7 @@ def get_status_code(error: Exception) -> int | None:
 
     match = re.search(
         r"\b(400|401|403|408|429|500|502|503|504)\b",
-        str(error)
+        str(error),
     )
 
     return int(match.group(1)) if match else None
@@ -65,7 +67,7 @@ def get_friendly_error_message(error: Exception) -> str:
 
     return error_messages.get(
         status_code,
-        "An unexpected Gemini or network error occurred."
+        "An unexpected Gemini or network error occurred.",
     )
 
 
@@ -84,7 +86,7 @@ def initialize_model() -> ChatGoogleGenerativeAI:
     # Preserve existing system environment variables.
     load_dotenv(
         dotenv_path=env_path,
-        override=False
+        override=False,
     )
 
     api_key = os.getenv("GOOGLE_API_KEY")
@@ -103,6 +105,13 @@ def initialize_model() -> ChatGoogleGenerativeAI:
         )
 
     except Exception as error:
+        logger.error(
+            "Gemini initialization failed. "
+            "Exception type: %s, Status code: %s",
+            type(error).__name__,
+            get_status_code(error),
+        )
+
         message = get_friendly_error_message(error)
 
         raise GeminiClientError(
@@ -122,6 +131,13 @@ def generate_response(chain: Any, inputs: dict) -> Any:
         return chain.invoke(inputs)
 
     except Exception as error:
+        logger.error(
+            "Gemini request failed. "
+            "Exception type: %s, Status code: %s",
+            type(error).__name__,
+            get_status_code(error),
+        )
+
         message = get_friendly_error_message(error)
 
         raise GeminiClientError(
@@ -145,16 +161,13 @@ def extract_text(response: Any) -> str:
         result = content.strip()
 
     elif isinstance(content, list):
-
         text_parts = []
 
         for block in content:
-
             if isinstance(block, str):
                 text_parts.append(block)
 
             elif isinstance(block, dict) and block.get("type") == "text":
-
                 text = block.get("text", "")
 
                 if isinstance(text, str):
