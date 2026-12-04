@@ -1,21 +1,32 @@
-# API keys and environment variables
+# Environments & secrets
 .env
 .env.*
 !.env.example
-
-# Virtual environments
 venv/
 .venv/
+env/
+ENV/
 
-# Python cache
+# Python cache & build artifacts
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
-# Generated reports
+# Generated reports & runtime logs
 reports/
+*.log
 
-# Audit archives
-*.audit.zip
+# Streamlit local settings
+.streamlit/secrets.toml
 
-# IDE settings
+# OS & editor files
+.DS_Store
+Thumbs.db
 .vscode/
+.idea/

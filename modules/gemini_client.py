@@ -95,6 +95,9 @@ def initialize_model() -> ChatGoogleGenerativeAI:
             max_retries=MAX_RETRIES,
         )
 
+    except (TypeError, ValueError, AttributeError):
+        raise
+
     except Exception as error:  # noqa: BLE001
         logger.error(
             "Gemini initialization failed. "
@@ -107,7 +110,7 @@ def initialize_model() -> ChatGoogleGenerativeAI:
 
         raise GeminiClientError(
             f"Gemini initialization failed: {message}"
-        ) from None
+        ) from error
 
 
 def generate_response(
@@ -116,8 +119,14 @@ def generate_response(
 ) -> Any:
     """Execute a LangChain pipeline."""
 
+    if not isinstance(inputs, dict):
+        raise TypeError("inputs must be a dictionary.")
+
     try:
         return chain.invoke(inputs)
+
+    except (TypeError, ValueError, AttributeError):
+        raise
 
     except Exception as error:  # noqa: BLE001
         logger.error(
@@ -131,7 +140,7 @@ def generate_response(
 
         raise GeminiClientError(
             f"Gemini request failed: {message}"
-        ) from None
+        ) from error
 
 
 def extract_text(response: Any) -> str:

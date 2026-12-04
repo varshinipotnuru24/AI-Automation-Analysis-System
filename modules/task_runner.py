@@ -32,9 +32,7 @@ class TaskResult:
 
 def run_task(
     task_number: int,
-    task_description: str,
     report_name: str,
-    report_title: str,
     prompt_function: Callable[[], Any],
     validation_function: Callable[[str], Any],
 ) -> TaskResult:
@@ -123,9 +121,7 @@ def execute_task(
 
     task_result = run_task(
         task_number=task_number,
-        task_description=task_description,
         report_name=report_name,
-        report_title=report_title,
         prompt_function=prompt_function,
         validation_function=validation_function,
     )

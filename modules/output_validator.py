@@ -1,6 +1,13 @@
 import re
 
 
+def _heading_level(line: str) -> int | None:
+    """Return Markdown heading level (1-6) if line is a heading, else None."""
+
+    match = re.match(r"^(#{1,6})\s+\S", line.strip())
+    return len(match.group(1)) if match else None
+
+
 def extract_section(text: str, keyword: str) -> str:
     """Extract a Markdown section using its heading."""
 
@@ -8,28 +15,31 @@ def extract_section(text: str, keyword: str) -> str:
         return ""
 
     lines = text.splitlines()
-    section_lines = []
-    section_found = False
+    section_lines: list[str] = []
+    section_level: int | None = None
 
     for line in lines:
-        stripped_line = line.strip()
+        level = _heading_level(line)
 
-        if stripped_line.startswith("#"):
-            heading = stripped_line.lstrip("#").strip()
+        if level is not None:
+            heading = re.sub(r"^#{1,6}\s+", "", line.strip())
             heading = re.sub(r"\s+#+$", "", heading).strip()
 
-            if re.search(
+            if section_level is None and re.search(
                 rf"\b{re.escape(keyword)}\b",
                 heading,
                 re.IGNORECASE,
             ):
-                section_found = True
+                section_level = level
                 continue
 
-            if section_found:
+            if section_level is not None and level <= section_level:
                 break
 
-        elif section_found:
+            if section_level is not None:
+                section_lines.append(line)
+
+        elif section_level is not None:
             section_lines.append(line)
 
     return "\n".join(section_lines)
@@ -112,7 +122,7 @@ def validate_task3(text: str) -> tuple[bool, str]:
     if not section.strip():
         return False, "Comparison section not found or empty."
 
-    table_rows = []
+    table_rows: list[list[str]] = []
 
     for line in section.splitlines():
         stripped_line = line.strip()

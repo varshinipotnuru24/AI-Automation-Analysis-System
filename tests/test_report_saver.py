@@ -1,3 +1,4 @@
+# tests/test_report_saver.py
 import tempfile
 import unittest
 from datetime import datetime
@@ -10,42 +11,15 @@ from modules.report_saver import save_report
 class ReportSaverTests(unittest.TestCase):
 
     def setUp(self):
-        self.test_root = (
-            Path(__file__).resolve().parent
-            / ".test_report_workspace"
-        )
-        self.test_root.mkdir(exist_ok=True)
-
-        with tempfile.NamedTemporaryFile(dir=self.test_root) as marker:
-            self.project_directory = Path(marker.name)
-
-        self.project_directory.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.project_directory = Path(self._temp_dir.name)
         self.fake_module_path = (
-            self.project_directory
-            / "modules"
-            / "report_saver.py"
+            self.project_directory / "modules" / "report_saver.py"
         )
+        self.fake_module_path.parent.mkdir(parents=True, exist_ok=True)
 
     def tearDown(self):
-        reports_directory = self.project_directory / "reports"
-
-        if reports_directory.exists():
-            for report in reports_directory.glob("*"):
-                report.unlink()
-
-            reports_directory.rmdir()
-
-        modules_directory = self.project_directory / "modules"
-
-        if modules_directory.exists():
-            modules_directory.rmdir()
-
-        self.project_directory.rmdir()
-        self.test_root.rmdir()
+        self._temp_dir.cleanup()
 
     def save_in_temporary_project(self, report, task_name):
         with patch(

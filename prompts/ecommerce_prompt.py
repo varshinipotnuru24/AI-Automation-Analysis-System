@@ -1,10 +1,10 @@
 from langchain_core.prompts import ChatPromptTemplate
 
 
-def get_ecommerce_prompt():
+def get_ecommerce_prompt() -> ChatPromptTemplate:
+    """Build the prompt for medium-criticality e-commerce AI automation."""
 
-    prompt = ChatPromptTemplate.from_template(
-
+    return ChatPromptTemplate.from_template(
         """
         You are an expert AI automation consultant specializing
         in e-commerce systems, business operations, cybersecurity,
@@ -24,28 +24,23 @@ def get_ecommerce_prompt():
         - Refund processing
 
         INSTRUCTIONS:
-
         1. Explain whether AI automation is feasible for
            medium-criticality e-commerce tasks.
-
-        2. Provide EXACTLY FIVE advantages (PROS).
-           Explain each advantage clearly.
-
-        3. Provide EXACTLY FIVE disadvantages (CONS).
-           Explain each disadvantage clearly.
-
+        2. Provide EXACTLY FIVE advantages (PROS) as a numbered list
+           1 to 5. Every item MUST start with a bold title like:
+           `1. **Title:** Explanation...`
+        3. Provide EXACTLY FIVE disadvantages (CONS) as a numbered list
+           1 to 5. Every item MUST start with a bold title like:
+           `1. **Title:** Explanation...`
         4. Identify the major risks associated with
            AI-powered e-commerce automation.
-
         5. Explain practical risk mitigation strategies
            for each identified risk.
-
         6. Provide a final recommendation explaining
            which tasks can be automated and which tasks
            should require human approval.
 
         IMPORTANT REQUIREMENTS:
-
         - Use clear and technically accurate explanations.
         - Include realistic e-commerce examples.
         - Do not make unsupported claims.
@@ -53,18 +48,25 @@ def get_ecommerce_prompt():
           fully autonomous decision-making.
         - Consider customer privacy, cybersecurity,
           financial loss, bias, and incorrect decisions.
-        - Use headings and numbered lists.
         - Do not omit any requested section.
 
         OUTPUT FORMAT:
 
         # 1. Feasibility of AI Automation
 
-        # 2. Advantages (PROS)
-        Provide exactly five points.
+        # 2. Advantages
+        1. **Point 1:** ...
+        2. **Point 2:** ...
+        3. **Point 3:** ...
+        4. **Point 4:** ...
+        5. **Point 5:** ...
 
-        # 3. Disadvantages (CONS)
-        Provide exactly five points.
+        # 3. Disadvantages
+        1. **Point 1:** ...
+        2. **Point 2:** ...
+        3. **Point 3:** ...
+        4. **Point 4:** ...
+        5. **Point 5:** ...
 
         # 4. Potential Risks
 
@@ -73,5 +75,3 @@ def get_ecommerce_prompt():
         # 6. Final Recommendation
         """
     )
-
-    return prompt

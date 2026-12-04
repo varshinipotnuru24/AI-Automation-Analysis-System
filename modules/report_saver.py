@@ -15,6 +15,10 @@ def save_report(report: str, task_name: str | None) -> Path | None:
         None: If saving fails.
     """
 
+    if not isinstance(report, str):
+        logger.warning("Report save skipped because report content is not a string.")
+        return None
+
     project_directory = Path(__file__).resolve().parent.parent
     reports_directory = project_directory / "reports"
 

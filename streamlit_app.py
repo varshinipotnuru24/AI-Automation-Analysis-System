@@ -15,7 +15,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-
 TASKS = {
     "E-commerce AI Automation": {
         "criticality": "Medium criticality",
@@ -52,17 +51,66 @@ def select_task(task_name):
     st.session_state.navigation = task_name
 
 
+def invoke_task(task_config: dict):
+    """Call run_task with only its supported keyword arguments."""
+
+    return run_task(
+        task_number=task_config["task_number"],
+        report_name=task_config["report_name"],
+        prompt_function=task_config["prompt_function"],
+        validation_function=task_config["validation_function"],
+    )
+
+
+def _read_int_metric(source, key: str) -> int | None:
+    """Safely read a non-boolean integer metric from a mapping or object."""
+
+    if source is None:
+        return None
+    value = source.get(key) if isinstance(source, dict) else getattr(source, key, None)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _format_usage_summary(usage_metadata) -> dict[str, int]:
+    """Extract safe, non-sensitive token counts for display."""
+
+    if not usage_metadata:
+        return {}
+
+    summary: dict[str, int] = {}
+    for field in ("input_tokens", "output_tokens", "total_tokens"):
+        value = _read_int_metric(usage_metadata, field)
+        if value is not None:
+            summary[field] = value
+
+    details = (
+        usage_metadata.get("input_token_details")
+        if isinstance(usage_metadata, dict)
+        else getattr(usage_metadata, "input_token_details", None)
+    )
+    cache_read = _read_int_metric(details, "cache_read")
+    if cache_read is not None:
+        summary["cache_read"] = cache_read
+
+    return summary
+
+
 def render_validation_results(validation_results):
     """Show validation checks in a compact, readable form."""
 
     st.subheader("Report Quality Check")
-    for is_valid, message in validation_results or []:
+    for item in validation_results or []:
+        if not isinstance(item, (tuple, list)) or len(item) != 2:
+            continue
+        is_valid, message = item
         status = "Passed" if is_valid else "Failed"
         status_class = "passed" if is_valid else "failed"
         st.markdown(
             f"""<div class="quality-row">
             <span class="quality-status {status_class}">{status}</span>
-            <span>{escape(message)}</span>
+            <span>{escape(str(message))}</span>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -80,30 +128,41 @@ def render_result(task_key, task):
     st.divider()
     st.header("Analysis results")
 
-    if not result.success:
+    if not getattr(result, "success", False):
+        error_text = getattr(result, "error_message", None)
         st.error(
-            result.error_message
+            error_text
             or "The analysis could not be completed. Please try again.",
         )
         return
 
+    report_text = getattr(result, "report_text", None) or ""
+    validation_results = getattr(result, "validation_results", None)
+    usage_metadata = getattr(result, "usage_metadata", None)
+    report_path = getattr(result, "report_path", None)
+    report_name = task["config"].get("report_name", "task_report")
+
     st.caption(f"Report for: {task_key}")
     st.subheader("Generated report")
-    st.markdown(result.report_text or "No report text was returned.")
+    st.markdown(report_text or "No report text was returned.")
 
-    render_validation_results(result.validation_results)
+    render_validation_results(validation_results)
 
-    if result.usage_metadata or result.report_path:
+    usage_summary = _format_usage_summary(usage_metadata)
+    if usage_summary or report_path:
         with st.expander("Technical Details", expanded=False):
-            if result.usage_metadata:
-                st.write(result.usage_metadata)
-            if result.report_path:
-                st.caption(f"Saved report: {result.report_path.name}")
+            if usage_summary:
+                cols = st.columns(len(usage_summary))
+                for col, (label, value) in zip(cols, usage_summary.items()):
+                    col.metric(label.replace("_", " ").title(), value)
+            if report_path:
+                saved_name = getattr(report_path, "name", str(report_path))
+                st.caption(f"Saved report: {saved_name}")
 
     st.download_button(
         label="Download report (.txt)",
-        data=(result.report_text or "").encode("utf-8"),
-        file_name=f"{task['config']['report_name']}_analysis_report.txt",
+        data=report_text.encode("utf-8"),
+        file_name=f"{report_name}_analysis_report.txt",
         mime="text/plain;charset=utf-8",
         use_container_width=True,
     )
@@ -213,7 +272,7 @@ else:
 
     if st.button("Run analysis", type="primary", use_container_width=True):
         with st.spinner("Generating the structured analysis with Gemini..."):
-            st.session_state.last_result = run_task(**selected_task["config"])
+            st.session_state.last_result = invoke_task(selected_task["config"])
             st.session_state.last_task_key = selected_task_key
 
     render_result(selected_task_key, selected_task)
