@@ -6,7 +6,7 @@ The AI Automation Analysis System is a Python-based application that uses Google
 
 The application generates structured analytical reports, evaluates potential advantages and disadvantages, identifies risks, recommends mitigation strategies, and validates specific requirements in the generated outputs.
 
-It provides an interactive menu through which users can execute three different analysis tasks.
+It provides both an interactive command-line menu (`main.py`), standalone task scripts (`run_task1.py`, `run_task2.py`, `run_task3.py`), and a Streamlit web interface (`streamlit_app.py`) through which users can execute three different analysis tasks.
 
 ## 2. Problem Statement
 
@@ -23,19 +23,21 @@ This project evaluates automation feasibility across different criticality level
 - Compare Artificial Intelligence and Quantum Computing.
 - Generate structured reports using Google's Gemini AI.
 - Validate generated reports against predefined requirements.
-- Save generated reports automatically for future reference.
+- Benchmark execution latency and token usage across runs.
+- Save generated reports automatically and safely for future reference.
 
 ## 4. Key Features
 
-- Interactive command-line menu.
+- Interactive command-line menu (`main.py`) and individual task runners (`run_task1.py`–`run_task3.py`).
+- Streamlit web dashboard (`streamlit_app.py`) with task cards, quality check badges, `.txt` report download, and a collapsed **Technical Details** expander.
 - Google Gemini AI integration.
 - LangChain-based prompt management and execution.
 - Separate prompts for individual analysis tasks.
 - Automated report generation.
-- Output validation for required numbered sections.
-- Timestamp-based report filenames.
-- Token usage information.
-- API error handling and configuration validation.
+- Output validation for required numbered sections and comparison tables.
+- Performance benchmarking (`modules/benchmark.py`) tracking wall-clock latency (`time.perf_counter()`) and token counts (`input_tokens`, `output_tokens`, `total_tokens`, `cache_read`).
+- Path-safe timestamp-based report filenames inside `reports/`.
+- API error handling (`GeminiClientError`) and configuration validation (`ConfigurationError`).
 - Modular and reusable Python architecture.
 
 ## 5. Tasks Implemented
@@ -87,12 +89,14 @@ The analysis includes:
 | Technology | Purpose |
 |---|---|
 | Python | Core application development |
+| Streamlit | Interactive web interface and report inspection |
 | Google Gemini | AI-powered report generation |
 | LangChain | Prompt management and model execution |
 | langchain-google-genai | Gemini integration with LangChain |
 | python-dotenv | Secure environment variable management |
+| unittest | Automated unit and edge-case testing |
 | Regular Expressions | Output validation |
-| pathlib | File and directory management |
+| pathlib & time.perf_counter | Path containment, file handling, and latency benchmarking |
 
 ## 7. System Architecture
 
@@ -101,19 +105,22 @@ The application follows a modular architecture.
 **Execution Flow:**
 
 ```text
-User -> main.py -> task selection -> modules/task_runner.py
-     -> prompts/ -> LangChain prompt | Gemini model chain
-     -> response extraction -> reports/ -> output validation
-     -> displayed report and token-usage metadata (when available)
+User -> main.py / run_task*.py / streamlit_app.py -> invoke_task / task selection
+     -> modules/task_runner.py -> prompts/ -> LangChain prompt | Gemini model chain
+     -> response extraction & token telemetry -> modules/output_validator.py
+     -> path-safe save to reports/ -> displayed report, quality checks & metrics
 ```
 
 ### Main Modules
 
-- `main.py`: Displays the menu and manages task selection.
-- `modules/gemini_client.py`: Initializes Gemini, executes LangChain chains, handles API errors, and extracts response text.
-- `modules/task_runner.py`: Provides reusable execution logic for all three tasks.
+- `main.py`: Displays the interactive menu and manages task selection.
+- `run_task1.py`, `run_task2.py`, `run_task3.py`: Standalone CLI entry points and `TASK_CONFIG` definitions for each task.
+- `streamlit_app.py`: Streamlit web UI for running tasks, viewing validation checks, inspecting token telemetry and saved report filenames, and downloading reports.
+- `modules/gemini_client.py`: Initializes Gemini (`initialize_model`), executes LangChain chains (`generate_response`), extracts readable text (`extract_text`), and raises `ConfigurationError` or `GeminiClientError`.
+- `modules/task_runner.py`: Provides reusable execution logic (`run_task`) for CLI and UI callers.
 - `modules/output_validator.py`: Checks whether generated outputs satisfy predefined formatting requirements.
-- `modules/report_saver.py`: Saves generated reports with timestamp-based filenames.
+- `modules/report_saver.py`: Enforces path containment inside `reports/` and saves reports with timestamp-based filenames.
+- `modules/benchmark.py`: Measures per-run latency (`benchmark_prompt_task`), safely extracts token usage metrics, and computes aggregate summaries (`summarize_benchmark`).
 - `prompts/`: Contains individual prompt templates for each task.
 
 ## 8. Project Structure
@@ -125,11 +132,13 @@ AI-Automation-Analysis-System/
 |   |-- medical_prompt.py
 |   `-- quantum_prompt.py
 |-- modules/
+|   |-- benchmark.py
 |   |-- gemini_client.py
 |   |-- output_validator.py
 |   |-- report_saver.py
 |   `-- task_runner.py
 |-- tests/
+|   |-- test_benchmark.py
 |   |-- test_gemini_client.py
 |   |-- test_output_validator.py
 |   |-- test_report_saver.py
@@ -139,6 +148,7 @@ AI-Automation-Analysis-System/
 |-- run_task1.py
 |-- run_task2.py
 |-- run_task3.py
+|-- streamlit_app.py
 |-- requirements.txt
 |-- .env.example
 |-- .gitignore
@@ -159,7 +169,7 @@ The local `.env` file is intentionally not listed: it holds a private API key an
 ### Step 1: Clone the Repository
 
 ```bash
-git clone https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git
+git clone [https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git](https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git)
 ```
 
 Navigate into the project directory:
@@ -204,8 +214,18 @@ Replace only the placeholder locally. **Never commit or upload `.env` or an API 
 
 ### Step 5: Run the Application
 
+Interactive CLI menu:
+
 ```bash
 python main.py
+```
+
+Or run individual tasks directly:
+
+```powershell
+python run_task1.py
+python run_task2.py
+python run_task3.py
 ```
 
 ### Streamlit Web Application
@@ -232,9 +252,11 @@ streamlit run streamlit_app.py
 ```
 
 The dashboard preserves the latest generated report during normal Streamlit
-reruns and provides a UTF-8 text download button. Gemini credentials continue
-to be loaded from the existing environment configuration; do not enter or
-expose API keys in the interface.
+reruns, displays structural validation checks, surfaces token metrics and the
+saved report filename inside a collapsed **Technical Details** expander, and
+provides a UTF-8 text download button. Gemini credentials continue to be loaded
+from the existing environment configuration; do not enter or expose API keys in
+the interface.
 
 ## 10. Application Usage
 
@@ -251,7 +273,7 @@ AI AUTOMATION FEASIBILITY ANALYSIS SYSTEM
 
 Enter the corresponding number to execute a task.
 
-The application generates the analysis using Gemini and displays the results.
+The application generates the analysis using Gemini, validates structure, and displays the results.
 
 Generated reports are stored in the `reports/` directory with unique timestamps.
 
@@ -273,13 +295,13 @@ This helps identify missing or incorrectly formatted sections in AI-generated re
 
 The application incorporates several basic security and reliability practices:
 
-- API keys are stored in environment variables.
-- The `.env` file is excluded through `.gitignore`.
-- Missing API keys are detected during initialization.
-- API errors are classified and displayed with appropriate messages.
+- API keys are stored in environment variables (`GOOGLE_API_KEY`).
+- The `.env` and `.streamlit/secrets.toml` files are excluded through `.gitignore`.
+- Missing API keys are detected during initialization (`ConfigurationError`).
+- API errors are classified and displayed with appropriate messages (`GeminiClientError`) without exposing secrets or raw tracebacks.
 - Gemini's configured retry mechanism handles supported transient failures.
-- Generated reports use UTF-8 encoding.
-- Timestamp-based filenames reduce accidental report overwriting.
+- Path containment checks in `modules/report_saver.py` prevent directory traversal outside `reports/`.
+- Generated reports use UTF-8 encoding and timestamp-based filenames to reduce accidental report overwriting.
 
 ## Automated Testing
 
@@ -288,16 +310,15 @@ Automated tests help keep the application reliable as it changes. The suite uses
 Run all tests from the project root:
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -t . -v
 ```
 
-Each `ok` result means a test passed; failures include the test name and details needed to investigate. Coverage includes the Gemini client, output validation, report saving, task execution, error handling, and security-related behaviour such as safe filenames and secret-safe error messages.
+Each `ok` result means a test passed; failures include the test name and details needed to investigate. Coverage includes benchmarking (`test_benchmark.py`), the Gemini client (`test_gemini_client.py`), output validation (`test_output_validator.py`), report saving and path safety (`test_report_saver.py`), task execution (`test_task_runner.py`), and error handling.
 
 The tests mock Gemini and file-system error paths, so they do not require a real Gemini API key or a real Gemini API call, do not consume API credits, do not modify `.env`, and do not write reports outside their temporary test directories.
 
 ## 13. Future Enhancements
 
-- Graphical user interface using Streamlit or React.
 - PDF report generation.
 - Report history and comparison.
 - Advanced factual accuracy evaluation.
@@ -311,4 +332,4 @@ The AI Automation Analysis System demonstrates how Large Language Models can be 
 
 By evaluating e-commerce, medical, and quantum computing scenarios, the project highlights the importance of balancing automation capabilities with reliability, safety, and human supervision.
 
-The system demonstrates practical implementation of Python, LangChain, Gemini API integration, prompt engineering, automated validation, and report generation.
+The system demonstrates practical implementation of Python, LangChain, Streamlit, Gemini API integration, prompt engineering, automated validation, benchmarking, and report generation.
