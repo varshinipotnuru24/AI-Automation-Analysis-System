@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
+from modules.task_runner import MAX_REPORT_SIZE_BYTES
 from run_task1 import TASK_CONFIG as ECOMMERCE_TASK
 from run_task2 import TASK_CONFIG as MEDICAL_TASK
 from run_task3 import TASK_CONFIG as QUANTUM_TASK
@@ -66,6 +67,42 @@ class StreamlitAppTests(unittest.TestCase):
                     app.get("download_button")[0].label,
                     "Download report (.txt)",
                 )
+                rendered_markdown = "\n".join(
+                    element.value for element in app.markdown
+                )
+                self.assertIn(result.report_text, rendered_markdown)
+                self.assertIn("Structure is valid.", rendered_markdown)
+
+    def test_oversized_report_error_is_shown_without_rendering_report(self):
+        oversized_report = "x" * (MAX_REPORT_SIZE_BYTES + 1)
+        result = SimpleNamespace(
+            success=False,
+            report_text=oversized_report,
+            validation_results=None,
+            usage_metadata=None,
+            report_path=None,
+            error_message=(
+                "Generated report exceeds the 1 MiB size limit "
+                "and was not saved."
+            ),
+        )
+
+        with patch("modules.task_runner.run_task", return_value=result):
+            app = AppTest.from_file(str(APP_PATH)).run(timeout=20)
+            app.radio[0].set_value("Medical AI Automation").run(timeout=20)
+            app.button[0].click().run(timeout=20)
+
+        self.assertFalse(app.exception)
+        self.assertEqual(app.error[0].value, result.error_message)
+        rendered_markdown = "\n".join(
+            element.value for element in app.markdown
+        )
+        self.assertNotIn(oversized_report, rendered_markdown)
+        self.assertNotIn(
+            "Generated report",
+            [element.value for element in app.subheader],
+        )
+        self.assertEqual(len(app.get("download_button")), 0)
 
     def test_task_errors_are_presented_to_the_user(self):
         result = SimpleNamespace(

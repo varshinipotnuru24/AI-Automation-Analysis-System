@@ -20,7 +20,8 @@ def save_report(report: str, task_name: str | None) -> Path | None:
         return None
 
     project_directory = Path(__file__).resolve().parent.parent
-    reports_directory = project_directory / "reports"
+    intended_reports_directory = project_directory / "reports"
+    reports_directory = intended_reports_directory
 
     # Sanitize the report filename.
     safe_task_name = re.sub(
@@ -44,12 +45,20 @@ def save_report(report: str, task_name: str | None) -> Path | None:
             exist_ok=True,
         )
 
-        resolved_reports_directory = reports_directory.resolve()
-
-        if resolved_reports_directory.parent != project_directory:
+        try:
+            resolved_reports_directory = reports_directory.resolve(strict=True)
+        except (OSError, RuntimeError) as error:
             logger.warning(
                 "Report save rejected because the reports directory "
-                "resolves outside the project directory."
+                "could not be resolved. Exception type: %s",
+                type(error).__name__,
+            )
+            return None
+
+        if resolved_reports_directory != intended_reports_directory:
+            logger.warning(
+                "Report save rejected because the reports directory "
+                "does not resolve to the intended reports directory."
             )
             return None
 
@@ -60,18 +69,34 @@ def save_report(report: str, task_name: str | None) -> Path | None:
             file_path = reports_directory / filename
 
             try:
-                with file_path.open("x", encoding="utf-8") as report_file:
-                    report_file.write(report)
-                break
+                report_file = file_path.open("x", encoding="utf-8")
             except FileExistsError:
                 suffix += 1
+                continue
+
+            try:
+                with report_file:
+                    report_file.write(report)
+            except (OSError, UnicodeError):
+                try:
+                    file_path.unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError as cleanup_error:
+                    logger.error(
+                        "Partial report cleanup failed. Exception type: %s",
+                        type(cleanup_error).__name__,
+                    )
+                raise
+
+            break
 
         print("\nREPORT SAVED SUCCESSFULLY!")
         print(f"Location: {file_path}")
 
         return file_path
 
-    except OSError as error:
+    except (OSError, UnicodeError) as error:
         logger.error(
             "Report saving failed. Exception type: %s",
             type(error).__name__,

@@ -2,16 +2,32 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from dotenv import load_dotenv
+from google.genai.errors import APIError as GoogleGenAIAPIError
+from google.genai.errors import UnknownApiResponseError
+from httpx import HTTPError as HttpxError
+from langchain_core.exceptions import ModelError
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai.chat_models import ChatGoogleGenerativeAIError
 
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RETRIES = 5
 REQUEST_TIMEOUT_SECONDS = 120
 
 logger = logging.getLogger(__name__)
+
+_PROVIDER_ERRORS = (
+    GoogleGenAIAPIError,
+    UnknownApiResponseError,
+    HttpxError,
+    ModelError,
+    ChatGoogleGenerativeAIError,
+    ConnectionError,
+    TimeoutError,
+    RuntimeError,
+)
 
 
 class ConfigurationError(Exception):
@@ -73,16 +89,46 @@ def get_friendly_error_message(error: Exception) -> str:
     )
 
 
+def _raise_safe_provider_error(operation: str, error: Exception) -> NoReturn:
+    logger.error(
+        "Gemini %s failed. Exception type: %s, Status code: %s",
+        operation,
+        type(error).__name__,
+        get_status_code(error),
+    )
+    message = get_friendly_error_message(error)
+    raise GeminiClientError(f"Gemini {operation} failed: {message}") from None
+
+
 def initialize_model() -> ChatGoogleGenerativeAI:
     """Initialize the Gemini language model securely."""
 
-    project_directory = Path(__file__).resolve().parent.parent
-    env_path = project_directory / ".env"
+    try:
+        project_directory = Path(__file__).resolve().parent.parent
+    except (OSError, RuntimeError) as error:
+        logger.error(
+            "Gemini configuration path setup failed. Exception type: %s",
+            type(error).__name__,
+        )
+        raise ConfigurationError(
+            "Unable to load application configuration. "
+            "Check the .env file and project permissions."
+        ) from None
 
-    load_dotenv(
-        dotenv_path=env_path,
-        override=False,
-    )
+    try:
+        load_dotenv(
+            dotenv_path=project_directory / ".env",
+            override=False,
+        )
+    except (OSError, UnicodeError) as error:
+        logger.error(
+            "Gemini environment loading failed. Exception type: %s",
+            type(error).__name__,
+        )
+        raise ConfigurationError(
+            "Unable to load application configuration. "
+            "Check the .env file and project permissions."
+        ) from None
 
     api_key = os.getenv("GOOGLE_API_KEY")
 
@@ -100,22 +146,12 @@ def initialize_model() -> ChatGoogleGenerativeAI:
             request_timeout=REQUEST_TIMEOUT_SECONDS,
         )
 
+    except _PROVIDER_ERRORS as error:
+        _raise_safe_provider_error("initialization", error)
+
     except (TypeError, ValueError, AttributeError):
+        # These can indicate local SDK/configuration defects; run_task handles them safely.
         raise
-
-    except Exception as error:
-        logger.error(
-            "Gemini initialization failed. "
-            "Exception type: %s, Status code: %s",
-            type(error).__name__,
-            get_status_code(error),
-        )
-
-        message = get_friendly_error_message(error)
-
-        raise GeminiClientError(
-            f"Gemini initialization failed: {message}"
-        ) from error
 
 
 def generate_response(
@@ -130,22 +166,11 @@ def generate_response(
     try:
         return chain.invoke(inputs)
 
-    except (TypeError, ValueError, AttributeError):
+    except GeminiClientError:
         raise
 
-    except Exception as error:
-        logger.error(
-            "Gemini request failed. "
-            "Exception type: %s, Status code: %s",
-            type(error).__name__,
-            get_status_code(error),
-        )
-
-        message = get_friendly_error_message(error)
-
-        raise GeminiClientError(
-            f"Gemini request failed: {message}"
-        ) from error
+    except _PROVIDER_ERRORS as error:
+        _raise_safe_provider_error("request", error)
 
 
 def extract_text(response: Any) -> str:

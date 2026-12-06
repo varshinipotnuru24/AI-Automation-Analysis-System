@@ -16,6 +16,8 @@ from modules.report_saver import save_report
 
 logger = logging.getLogger(__name__)
 
+MAX_REPORT_SIZE_BYTES = 1_048_576
+
 
 @dataclass
 class TaskResult:
@@ -28,6 +30,36 @@ class TaskResult:
     report_path: Path | None = None
     error_message: str | None = None
     error_kind: str | None = None
+
+
+def _unexpected_task_failure(task_number: int, error: Exception) -> TaskResult:
+    logger.error(
+        "Unexpected task execution failure. "
+        "Task number: %s, Exception type: %s",
+        task_number,
+        type(error).__name__,
+    )
+    return TaskResult(
+        success=False,
+        error_message=(
+            "Task execution failed. Please check the task "
+            "configuration and try again."
+        ),
+        error_kind="unexpected",
+    )
+
+
+def _report_exceeds_size_limit(report_text: str) -> bool:
+    encoded_size = 0
+    chunk_size = 8192
+
+    for offset in range(0, len(report_text), chunk_size):
+        chunk = report_text[offset : offset + chunk_size]
+        encoded_size += len(chunk.encode("utf-8"))
+        if encoded_size > MAX_REPORT_SIZE_BYTES:
+            return True
+
+    return False
 
 
 def run_task(
@@ -55,12 +87,38 @@ def run_task(
             error_kind="gemini",
         )
 
+    except Exception as error:  # noqa: BLE001
+        # Application boundary: normalize unexpected initialization failures.
+        return _unexpected_task_failure(task_number, error)
+
     try:
         prompt = prompt_function()
         chain = prompt | llm
 
         response = generate_response(chain, {})
         result = extract_text(response)
+
+        try:
+            report_is_too_large = _report_exceeds_size_limit(result)
+        except UnicodeEncodeError:
+            return TaskResult(
+                success=False,
+                error_message=(
+                    "Generated report cannot be encoded as UTF-8 "
+                    "and was not saved."
+                ),
+                error_kind="invalid_encoding",
+            )
+
+        if report_is_too_large:
+            return TaskResult(
+                success=False,
+                error_message=(
+                    "Generated report exceeds the 1 MiB size limit "
+                    "and was not saved."
+                ),
+                error_kind="response_too_large",
+            )
 
         report_path = save_report(result, report_name)
         validation_results = validation_function(result)
@@ -90,21 +148,7 @@ def run_task(
         )
 
     except Exception as error:  # noqa: BLE001
-        logger.error(
-            "Unexpected task execution failure. "
-            "Task number: %s, Exception type: %s",
-            task_number,
-            type(error).__name__,
-        )
-
-        return TaskResult(
-            success=False,
-            error_message=(
-                "Task execution failed. Please check the task "
-                "configuration and try again."
-            ),
-            error_kind="unexpected",
-        )
+        return _unexpected_task_failure(task_number, error)
 
 
 def execute_task(
@@ -130,7 +174,11 @@ def execute_task(
         if task_result.error_kind == "configuration":
             print(f"\nConfiguration Error: {task_result.error_message}")
 
-        elif task_result.error_kind == "gemini":
+        elif task_result.error_kind in {
+            "gemini",
+            "response_too_large",
+            "invalid_encoding",
+        }:
             print(f"\n{task_result.error_message}")
 
         else:

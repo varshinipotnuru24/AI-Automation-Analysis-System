@@ -1,6 +1,6 @@
-from run_task1 import run_ecommerce_task
-from run_task2 import run_medical_task
-from run_task3 import run_quantum_task
+from run_task1 import main as run_ecommerce_task
+from run_task2 import main as run_medical_task
+from run_task3 import main as run_quantum_task
 
 
 def display_menu():

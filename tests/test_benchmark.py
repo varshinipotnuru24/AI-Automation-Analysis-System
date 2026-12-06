@@ -33,10 +33,15 @@ class BenchmarkTests(unittest.TestCase):
             )
 
         self.assertEqual(len(records), 2)
-        self.assertTrue(all(r.success for r in records))
-        self.assertEqual(records[0].total_tokens, 400)
-        self.assertEqual(records[0].output_chars, len("Structured output"))
-        self.assertGreaterEqual(records[0].latency_seconds, 0.0)
+        for record in records:
+            self.assertEqual(record.task_name, "ecommerce")
+            self.assertTrue(record.success)
+            self.assertEqual(record.input_tokens, 120)
+            self.assertEqual(record.output_tokens, 280)
+            self.assertEqual(record.total_tokens, 400)
+            self.assertEqual(record.output_chars, len("Structured output"))
+            self.assertIsNone(record.error_message)
+            self.assertGreaterEqual(record.latency_seconds, 0.0)
 
         summary = summarize_benchmark(records)
         self.assertEqual(summary["successful_runs"], 2)
@@ -51,7 +56,13 @@ class BenchmarkTests(unittest.TestCase):
 
         self.assertEqual(len(records), 1)
         self.assertFalse(records[0].success)
-        self.assertIn("GOOGLE_API_KEY", records[0].error_message or "")
+        self.assertEqual(records[0].task_name, "medical")
+        self.assertEqual(records[0].error_message, "GOOGLE_API_KEY missing")
+        self.assertEqual(records[0].latency_seconds, 0.0)
+        self.assertIsNone(records[0].input_tokens)
+        self.assertIsNone(records[0].output_tokens)
+        self.assertIsNone(records[0].total_tokens)
+        self.assertEqual(records[0].output_chars, 0)
 
     def test_benchmark_handles_api_error_per_run(self):
         mock_prompt = MagicMock()
@@ -68,6 +79,12 @@ class BenchmarkTests(unittest.TestCase):
 
         self.assertEqual(len(records), 1)
         self.assertFalse(records[0].success)
+        self.assertEqual(records[0].task_name, "quantum")
+        self.assertEqual(records[0].error_message, "rate limit exceeded")
+        self.assertIsNone(records[0].input_tokens)
+        self.assertIsNone(records[0].output_tokens)
+        self.assertIsNone(records[0].total_tokens)
+        self.assertEqual(records[0].output_chars, 0)
         self.assertGreaterEqual(records[0].latency_seconds, 0.0)
 
     def test_benchmark_handles_empty_response_text_per_run(self):
@@ -83,8 +100,17 @@ class BenchmarkTests(unittest.TestCase):
 
         self.assertEqual(len(records), 1)
         self.assertFalse(records[0].success)
-        self.assertIn("no readable text", records[0].error_message or "")
+        self.assertEqual(records[0].task_name, "ecommerce")
+        self.assertEqual(
+            records[0].error_message,
+            "Gemini returned no readable text.",
+        )
+        self.assertIsNone(records[0].input_tokens)
+        self.assertIsNone(records[0].output_tokens)
+        self.assertIsNone(records[0].total_tokens)
+        self.assertEqual(records[0].output_chars, 0)
 
     def test_benchmark_rejects_non_positive_runs(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValueError) as context:
             benchmark_prompt_task("ecommerce", MagicMock(), runs=0)
+        self.assertEqual(str(context.exception), "runs must be a positive integer.")

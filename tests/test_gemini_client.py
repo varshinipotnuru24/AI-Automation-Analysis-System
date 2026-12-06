@@ -3,6 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
+
 from modules import gemini_client
 
 
@@ -12,17 +14,68 @@ class GeminiClientTests(unittest.TestCase):
         with (
             patch("modules.gemini_client.load_dotenv"),
             patch.dict(os.environ, {}, clear=True),
-            self.assertRaises(gemini_client.ConfigurationError),
+            self.assertRaises(gemini_client.ConfigurationError) as context,
         ):
             gemini_client.initialize_model()
+        self.assertEqual(
+            str(context.exception),
+            "GOOGLE_API_KEY is missing or empty. Check your .env configuration.",
+        )
 
     def test_empty_api_key_raises_configuration_error(self):
         with (
             patch("modules.gemini_client.load_dotenv"),
             patch.dict(os.environ, {"GOOGLE_API_KEY": "   "}, clear=True),
-            self.assertRaises(gemini_client.ConfigurationError),
+            self.assertRaises(gemini_client.ConfigurationError) as context,
         ):
             gemini_client.initialize_model()
+        self.assertEqual(
+            str(context.exception),
+            "GOOGLE_API_KEY is missing or empty. Check your .env configuration.",
+        )
+
+    def test_path_and_dotenv_failures_are_safe_configuration_errors(self):
+        setup_failures = (
+            (
+                "path resolution",
+                patch.object(
+                    gemini_client.Path,
+                    "resolve",
+                    side_effect=OSError("sensitive path details"),
+                ),
+            ),
+            (
+                "dotenv loading",
+                patch(
+                    "modules.gemini_client.load_dotenv",
+                    side_effect=PermissionError("sensitive dotenv details"),
+                ),
+            ),
+        )
+
+        for stage, setup_patch in setup_failures:
+            with self.subTest(stage=stage):
+                with (
+                    setup_patch,
+                    self.assertLogs(
+                        "modules.gemini_client",
+                        level="ERROR",
+                    ) as captured_logs,
+                    self.assertRaises(gemini_client.ConfigurationError) as context,
+                ):
+                    gemini_client.initialize_model()
+
+                self.assertEqual(
+                    str(context.exception),
+                    "Unable to load application configuration. "
+                    "Check the .env file and project permissions.",
+                )
+                self.assertNotIn(
+                    "sensitive",
+                    "\n".join(captured_logs.output),
+                )
+                self.assertIsNone(context.exception.__cause__)
+                self.assertTrue(context.exception.__suppress_context__)
 
     def test_valid_configuration_initializes_expected_model_and_retries(self):
         model = MagicMock()
@@ -83,18 +136,130 @@ class GeminiClientTests(unittest.TestCase):
                 os.environ,
                 {"GOOGLE_API_KEY": secret},
                 clear=True,
-            ),self.assertLogs(
-            "modules.gemini_client",
-            level="ERROR",
-        ) as captured_logs, self.assertRaises(
-            gemini_client.GeminiClientError
-        ) as context
+            ),
+            self.assertLogs(
+                "modules.gemini_client",
+                level="ERROR",
+            ) as captured_logs,
+            self.assertRaises(gemini_client.GeminiClientError) as context,
         ):
             gemini_client.initialize_model()
 
-        self.assertIn("Authentication failed", str(context.exception))
+        self.assertEqual(
+            str(context.exception),
+            "Gemini initialization failed: Authentication failed. "
+            "Check your Gemini API key.",
+        )
         self.assertNotIn(secret, str(context.exception))
         self.assertNotIn(secret, "\n".join(captured_logs.output))
+        self.assertIsNone(context.exception.__cause__)
+        self.assertTrue(context.exception.__suppress_context__)
+
+    def test_initialization_classifies_provider_failures_without_leaking_details(self):
+        secret = "provider-secret"
+        failures = (
+            (
+                "permission",
+                RuntimeError(f"403 {secret}"),
+                (
+                    "Gemini initialization failed: Access denied. "
+                    "Check API permissions."
+                ),
+            ),
+            (
+                "LangChain provider error",
+                gemini_client.ChatGoogleGenerativeAIError(f"403 {secret}"),
+                (
+                    "Gemini initialization failed: Access denied. "
+                    "Check API permissions."
+                ),
+            ),
+            (
+                "quota",
+                RuntimeError(f"429 {secret}"),
+                (
+                    "Gemini initialization failed: API rate limit or quota exceeded. "
+                    "Try again later."
+                ),
+            ),
+            (
+                "Gemini SDK API error",
+                gemini_client.GoogleGenAIAPIError(429, {"message": secret}),
+                (
+                    "Gemini initialization failed: API rate limit or quota exceeded. "
+                    "Try again later."
+                ),
+            ),
+            (
+                "timeout",
+                TimeoutError(secret),
+                (
+                    "Gemini initialization failed: Request timed out. "
+                    "Check your internet connection."
+                ),
+            ),
+            (
+                "unknown provider error",
+                RuntimeError(secret),
+                (
+                    "Gemini initialization failed: "
+                    "An unexpected Gemini or network error occurred."
+                ),
+            ),
+        )
+
+        for failure_name, failure, expected_message in failures:
+            with self.subTest(failure=failure_name):
+                with (
+                    patch("modules.gemini_client.load_dotenv"),
+                    patch(
+                        "modules.gemini_client.ChatGoogleGenerativeAI",
+                        side_effect=failure,
+                    ),
+                    patch.dict(
+                        os.environ,
+                        {"GOOGLE_API_KEY": secret},
+                        clear=True,
+                    ),
+                    self.assertLogs(
+                        "modules.gemini_client",
+                        level="ERROR",
+                    ) as captured_logs,
+                    self.assertRaises(gemini_client.GeminiClientError) as context,
+                ):
+                    gemini_client.initialize_model()
+
+                self.assertEqual(str(context.exception), expected_message)
+                self.assertNotIn(secret, str(context.exception))
+                self.assertNotIn(secret, "\n".join(captured_logs.output))
+                self.assertIsNone(context.exception.__cause__)
+                self.assertTrue(context.exception.__suppress_context__)
+
+    def test_initialization_programming_errors_are_not_reclassified(self):
+        failures = (
+            TypeError("invalid constructor call"),
+            ValueError("invalid local model configuration"),
+            AttributeError("missing local SDK attribute"),
+        )
+
+        for failure in failures:
+            with self.subTest(error_type=type(failure).__name__):
+                with (
+                    patch("modules.gemini_client.load_dotenv"),
+                    patch(
+                        "modules.gemini_client.ChatGoogleGenerativeAI",
+                        side_effect=failure,
+                    ),
+                    patch.dict(
+                        os.environ,
+                        {"GOOGLE_API_KEY": "test-key"},
+                        clear=True,
+                    ),
+                    self.assertRaises(type(failure)) as context,
+                ):
+                    gemini_client.initialize_model()
+
+                self.assertIs(context.exception, failure)
 
     def test_generate_response_converts_api_failure_without_secret(self):
         secret = "secret-value"
@@ -110,9 +275,107 @@ class GeminiClientTests(unittest.TestCase):
         ):
             gemini_client.generate_response(chain, {})
 
-        self.assertIn("rate limit", str(context.exception))
+        self.assertEqual(
+            str(context.exception),
+            "Gemini request failed: API rate limit or quota exceeded. "
+            "Try again later.",
+        )
         self.assertNotIn(secret, str(context.exception))
         self.assertNotIn(secret, "\n".join(captured_logs.output))
+        self.assertIsNone(context.exception.__cause__)
+        self.assertTrue(context.exception.__suppress_context__)
+
+    def test_generate_response_classifies_provider_failures_safely(self):
+        secret = "provider-detail"
+        failures = (
+            (
+                "authentication",
+                RuntimeError(f"401 {secret}"),
+                (
+                    "Gemini request failed: Authentication failed. "
+                    "Check your Gemini API key."
+                ),
+            ),
+            (
+                "permission",
+                RuntimeError(f"403 {secret}"),
+                "Gemini request failed: Access denied. Check API permissions.",
+            ),
+            (
+                "service unavailable",
+                RuntimeError(f"503 {secret}"),
+                "Gemini request failed: Gemini service is temporarily unavailable.",
+            ),
+            (
+                "timeout",
+                TimeoutError(secret),
+                (
+                    "Gemini request failed: Request timed out. "
+                    "Check your internet connection."
+                ),
+            ),
+            (
+                "HTTP client timeout",
+                httpx.TimeoutException(secret),
+                (
+                    "Gemini request failed: Request timed out. "
+                    "Check your internet connection."
+                ),
+            ),
+            (
+                "network connection",
+                httpx.ConnectError(secret),
+                (
+                    "Gemini request failed: "
+                    "An unexpected Gemini or network error occurred."
+                ),
+            ),
+            (
+                "unknown provider error",
+                RuntimeError(secret),
+                (
+                    "Gemini request failed: "
+                    "An unexpected Gemini or network error occurred."
+                ),
+            ),
+        )
+
+        for failure_name, failure, expected_message in failures:
+            with self.subTest(failure=failure_name):
+                chain = MagicMock()
+                chain.invoke.side_effect = failure
+
+                with (
+                    self.assertLogs(
+                        "modules.gemini_client",
+                        level="ERROR",
+                    ) as captured_logs,
+                    self.assertRaises(gemini_client.GeminiClientError) as context,
+                ):
+                    gemini_client.generate_response(chain, {})
+
+                self.assertEqual(str(context.exception), expected_message)
+                self.assertNotIn(secret, str(context.exception))
+                self.assertNotIn(secret, "\n".join(captured_logs.output))
+                self.assertIsNone(context.exception.__cause__)
+                self.assertTrue(context.exception.__suppress_context__)
+
+    def test_generate_response_preserves_unexpected_programming_errors(self):
+        failures = (
+            TypeError("invalid chain input"),
+            ValueError("invalid local response"),
+            AttributeError("missing local chain method"),
+        )
+
+        for failure in failures:
+            with self.subTest(error_type=type(failure).__name__):
+                chain = MagicMock()
+                chain.invoke.side_effect = failure
+
+                with self.assertRaises(type(failure)) as context:
+                    gemini_client.generate_response(chain, {})
+
+                self.assertIs(context.exception, failure)
 
     def test_generate_response_successfully_invokes_chain(self):
         chain = MagicMock()
@@ -135,7 +398,10 @@ class GeminiClientTests(unittest.TestCase):
         error = TimeoutError("request exceeded configured timeout")
 
         self.assertEqual(gemini_client.get_status_code(error), 408)
-        self.assertIn("timed out", gemini_client.get_friendly_error_message(error))
+        self.assertEqual(
+            gemini_client.get_friendly_error_message(error),
+            "Request timed out. Check your internet connection.",
+        )
 
     def test_status_code_extraction_from_code_attribute(self):
         error = SimpleNamespace(code="503")
@@ -205,20 +471,25 @@ class GeminiClientTests(unittest.TestCase):
 
     def test_extract_text_rejects_empty_responses(self):
         invalid_responses = [
-            None,
-            SimpleNamespace(content="   "),
-            SimpleNamespace(content=[]),
+            (None, "Gemini returned an empty response."),
+            (SimpleNamespace(content="   "), "Gemini returned no readable text."),
+            (SimpleNamespace(content=[]), "Gemini returned no readable text."),
         ]
 
-        for response in invalid_responses:
+        for response, expected_message in invalid_responses:
             with (
                 self.subTest(response=response),
-                self.assertRaises(ValueError),
+                self.assertRaises(ValueError) as context,
             ):
                 gemini_client.extract_text(response)
+            self.assertEqual(str(context.exception), expected_message)
 
     def test_extract_text_rejects_unsupported_response_type(self):
         response = SimpleNamespace(content={"text": "report"})
 
-        with self.assertRaises(TypeError):
+        with self.assertRaises(TypeError) as context:
             gemini_client.extract_text(response)
+        self.assertEqual(
+            str(context.exception),
+            "Gemini returned an unsupported response format.",
+        )

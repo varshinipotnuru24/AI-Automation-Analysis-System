@@ -48,16 +48,29 @@ class OutputValidatorTests(unittest.TestCase):
     def test_missing_required_section_is_detected(self):
         results = validate_task1("# Advantages\n" + numbered_section("Advantage"))
 
-        self.assertTrue(results[0][0])
-        self.assertFalse(results[1][0])
-        self.assertIn("Disadvantages section not found", results[1][1])
+        self.assertEqual(
+            results,
+            [
+                (
+                    True,
+                    "Advantages: Exactly five numbered items with non-empty titles found.",
+                ),
+                (False, "Disadvantages section not found or empty."),
+            ],
+        )
 
     def test_fewer_than_five_items_are_rejected(self):
         report = VALID_BUSINESS_REPORT.replace(
             "5. **Advantage item 5** Explanation.\n", ""
         )
 
-        self.assertFalse(validate_task1(report)[0][0])
+        self.assertEqual(
+            validate_task1(report)[0],
+            (
+                False,
+                "Advantages: Expected numbering 1-5, but found [1, 2, 3, 4].",
+            ),
+        )
 
     def test_more_than_five_items_are_rejected(self):
         report = VALID_BUSINESS_REPORT.replace(
@@ -65,14 +78,26 @@ class OutputValidatorTests(unittest.TestCase):
             "6. **Advantage item 6** Explanation.\n# Disadvantages",
         )
 
-        self.assertFalse(validate_task1(report)[0][0])
+        self.assertEqual(
+            validate_task1(report)[0],
+            (
+                False,
+                "Advantages: Expected numbering 1-5, but found [1, 2, 3, 4, 5, 6].",
+            ),
+        )
 
     def test_empty_numbered_item_is_rejected(self):
         report = VALID_BUSINESS_REPORT.replace(
             "3. **Advantage item 3** Explanation.", "3. **** Explanation."
         )
 
-        self.assertFalse(validate_task1(report)[0][0])
+        self.assertEqual(
+            validate_task1(report)[0],
+            (
+                False,
+                "Advantages: Expected numbering 1-5, but found [1, 2, 4, 5].",
+            ),
+        )
 
     def test_quantum_table_with_incorrect_column_count_is_rejected(self):
         report = VALID_QUANTUM_REPORT.replace(
@@ -80,9 +105,10 @@ class OutputValidatorTests(unittest.TestCase):
             "| Applications | Recommendations |",
         )
 
-        valid, message = validate_task3(report)
-        self.assertFalse(valid)
-        self.assertIn("incorrect number of columns", message)
+        self.assertEqual(
+            validate_task3(report),
+            (False, "Comparison dimension 4 has an incorrect number of columns."),
+        )
 
     def test_quantum_table_with_missing_cell_is_rejected(self):
         report = VALID_QUANTUM_REPORT.replace(
@@ -90,9 +116,10 @@ class OutputValidatorTests(unittest.TestCase):
             "| Maturity |  | Experimental hardware |",
         )
 
-        valid, message = validate_task3(report)
-        self.assertFalse(valid)
-        self.assertIn("empty cell", message)
+        self.assertEqual(
+            validate_task3(report),
+            (False, "Comparison dimension 3 contains an empty cell."),
+        )
 
     def test_display_validation_results_returns_and_prints_overall_status(self):
         with patch("sys.stdout", new_callable=StringIO) as output:
