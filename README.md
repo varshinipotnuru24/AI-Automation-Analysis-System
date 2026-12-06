@@ -161,7 +161,7 @@ The local `.env` file is intentionally not listed: it holds a private API key an
 
 ### Prerequisites
 
-- Python 3.10 or later.
+- Python 3.11 or later.
 - Visual Studio Code or another Python IDE.
 - Internet connection.
 - Google Gemini API key.
@@ -316,6 +316,10 @@ python -m unittest discover -s tests -t . -v
 Each `ok` result means a test passed; failures include the test name and details needed to investigate. Coverage includes benchmarking (`test_benchmark.py`), the Gemini client (`test_gemini_client.py`), output validation (`test_output_validator.py`), report saving and path safety (`test_report_saver.py`), task execution (`test_task_runner.py`), and error handling.
 
 The tests mock Gemini and file-system error paths, so they do not require a real Gemini API key or a real Gemini API call, do not consume API credits, do not modify `.env`, and do not write reports outside their temporary test directories.
+
+## Continuous Integration
+
+GitHub Actions runs the unit tests on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests. A separate job runs `pip-audit` against the dependency tree resolved from `requirements.txt`; the audit fails if it finds known vulnerabilities.
 
 ## 13. Future Enhancements
 
