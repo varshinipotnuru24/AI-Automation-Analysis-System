@@ -127,11 +127,17 @@ User -> main.py / run_task*.py / streamlit_app.py -> invoke_task / task selectio
 
 ```text
 AI-Automation-Analysis-System/
+|-- .github/
+|   `-- workflows/
+|       `-- ci.yml
+|-- .streamlit/
+|   `-- config.toml
 |-- prompts/
 |   |-- ecommerce_prompt.py
 |   |-- medical_prompt.py
 |   `-- quantum_prompt.py
 |-- modules/
+|   |-- __init__.py
 |   |-- benchmark.py
 |   |-- gemini_client.py
 |   |-- output_validator.py
@@ -142,6 +148,7 @@ AI-Automation-Analysis-System/
 |   |-- test_gemini_client.py
 |   |-- test_output_validator.py
 |   |-- test_report_saver.py
+|   |-- test_streamlit_app.py
 |   `-- test_task_runner.py
 |-- reports/                 # generated reports (ignored by Git)
 |-- main.py
@@ -169,7 +176,7 @@ The local `.env` file is intentionally not listed: it holds a private API key an
 ### Step 1: Clone the Repository
 
 ```bash
-git clone [https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git](https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git)
+git clone https://github.com/varshinipotnuru24/AI-Automation-Analysis-System.git
 ```
 
 Navigate into the project directory:
@@ -299,27 +306,35 @@ The application incorporates several basic security and reliability practices:
 - The `.env` and `.streamlit/secrets.toml` files are excluded through `.gitignore`.
 - Missing API keys are detected during initialization (`ConfigurationError`).
 - API errors are classified and displayed with appropriate messages (`GeminiClientError`) without exposing secrets or raw tracebacks.
-- Gemini's configured retry mechanism handles supported transient failures.
+- Gemini uses five configured retries and a 120-second request timeout.
 - Path containment checks in `modules/report_saver.py` prevent directory traversal outside `reports/`.
+- Report writes reject a `reports/` directory redirected outside the project and create files exclusively to avoid overwriting existing files.
 - Generated reports use UTF-8 encoding and timestamp-based filenames to reduce accidental report overwriting.
 
 ## Automated Testing
 
 Automated tests help keep the application reliable as it changes. The suite uses Python's built-in `unittest` framework together with mocks and temporary directories.
 
-Run all tests from the project root:
+Run the test suite from the project root:
 
 ```bash
-python -m unittest discover -s tests -t . -v
+python -m pytest -q
 ```
 
-Each `ok` result means a test passed; failures include the test name and details needed to investigate. Coverage includes benchmarking (`test_benchmark.py`), the Gemini client (`test_gemini_client.py`), output validation (`test_output_validator.py`), report saving and path safety (`test_report_saver.py`), task execution (`test_task_runner.py`), and error handling.
+The tests cover benchmarking, Gemini client behavior, output validation, report saving and path safety, task execution, and Streamlit navigation/error presentation. Gemini calls are mocked; tests do not require a real API key or consume API credits. The suite can also be run with `python -m unittest discover -s tests -t . -v`.
 
-The tests mock Gemini and file-system error paths, so they do not require a real Gemini API key or a real Gemini API call, do not consume API credits, do not modify `.env`, and do not write reports outside their temporary test directories.
+Run Ruff locally with `ruff check .`.
 
 ## Continuous Integration
 
-GitHub Actions runs the unit tests on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests. A separate job runs `pip-audit` against the dependency tree resolved from `requirements.txt`; the audit fails if it finds known vulnerabilities.
+GitHub Actions runs Ruff and pytest on Python 3.11, 3.12, 3.13, and 3.14 for pushes and pull requests. A separate job runs `pip-audit` against the dependency tree resolved from `requirements.txt`; the audit fails if it finds known vulnerabilities.
+
+## Known Limitations
+
+- Output validation checks report structure only; it does not verify factual accuracy or clinical safety. Medical content requires qualified human review and is not patient-specific advice.
+- Gemini generation requires internet access and a valid API key. Latency and availability depend on Google’s service, network conditions, quotas, and retry behavior.
+- Reports are stored locally under `reports/`; this application does not provide shared storage, authentication, or per-user usage limits. Use suitable access controls and quotas before making a deployment public.
+- The project has no live Gemini integration tests, to avoid sending project prompts or incurring API charges during automated checks.
 
 ## 13. Future Enhancements
 

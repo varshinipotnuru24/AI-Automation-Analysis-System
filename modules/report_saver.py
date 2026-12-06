@@ -44,28 +44,27 @@ def save_report(report: str, task_name: str | None) -> Path | None:
             exist_ok=True,
         )
 
-        filename = f"{safe_task_name}_{timestamp}.txt"
-        file_path = reports_directory / filename
-        suffix = 1
-
-        while file_path.exists():
-            file_path = reports_directory / (
-                f"{safe_task_name}_{timestamp}_{suffix}.txt"
-            )
-            suffix += 1
-
-        # Verify that the final path remains inside the reports directory.
         resolved_reports_directory = reports_directory.resolve()
-        resolved_file_path = file_path.resolve()
 
-        if resolved_file_path.parent != resolved_reports_directory:
-            logger.warning("Report save rejected due to an invalid file path.")
+        if resolved_reports_directory.parent != project_directory:
+            logger.warning(
+                "Report save rejected because the reports directory "
+                "resolves outside the project directory."
+            )
             return None
 
-        file_path.write_text(
-            report,
-            encoding="utf-8",
-        )
+        suffix = 0
+        while True:
+            suffix_part = f"_{suffix}" if suffix else ""
+            filename = f"{safe_task_name}_{timestamp}{suffix_part}.txt"
+            file_path = reports_directory / filename
+
+            try:
+                with file_path.open("x", encoding="utf-8") as report_file:
+                    report_file.write(report)
+                break
+            except FileExistsError:
+                suffix += 1
 
         print("\nREPORT SAVED SUCCESSFULLY!")
         print(f"Location: {file_path}")

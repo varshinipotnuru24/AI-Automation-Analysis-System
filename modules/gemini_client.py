@@ -9,6 +9,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_RETRIES = 5
+REQUEST_TIMEOUT_SECONDS = 120
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,9 @@ def get_status_code(error: Exception) -> int | None:
 
     if isinstance(status_code, int):
         return status_code
+
+    if "timeout" in type(error).__name__.casefold():
+        return 408
 
     match = re.search(
         r"\b(400|401|403|408|429|500|502|503|504)\b",
@@ -93,12 +97,13 @@ def initialize_model() -> ChatGoogleGenerativeAI:
             model=MODEL_NAME,
             google_api_key=api_key.strip(),
             max_retries=MAX_RETRIES,
+            request_timeout=REQUEST_TIMEOUT_SECONDS,
         )
 
     except (TypeError, ValueError, AttributeError):
         raise
 
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:
         logger.error(
             "Gemini initialization failed. "
             "Exception type: %s, Status code: %s",
@@ -128,7 +133,7 @@ def generate_response(
     except (TypeError, ValueError, AttributeError):
         raise
 
-    except Exception as error:  # noqa: BLE001
+    except Exception as error:
         logger.error(
             "Gemini request failed. "
             "Exception type: %s, Status code: %s",

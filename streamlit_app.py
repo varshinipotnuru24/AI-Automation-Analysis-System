@@ -146,6 +146,12 @@ def render_result(task_key, task):
     st.subheader("Generated report")
     st.markdown(report_text or "No report text was returned.")
 
+    if report_path is None:
+        st.warning(
+            "The report was generated but could not be saved. "
+            "You can still download it below."
+        )
+
     render_validation_results(validation_results)
 
     usage_summary = _format_usage_summary(usage_metadata)

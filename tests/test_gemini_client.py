@@ -49,6 +49,7 @@ class GeminiClientTests(unittest.TestCase):
             model=gemini_client.MODEL_NAME,
             google_api_key="test-key",
             max_retries=gemini_client.MAX_RETRIES,
+            request_timeout=gemini_client.REQUEST_TIMEOUT_SECONDS,
         )
 
     def test_existing_environment_key_is_not_overwritten(self):
@@ -129,6 +130,12 @@ class GeminiClientTests(unittest.TestCase):
         error = SimpleNamespace(status_code=429)
 
         self.assertEqual(gemini_client.get_status_code(error), 429)
+
+    def test_timeout_errors_are_classified_as_request_timeouts(self):
+        error = TimeoutError("request exceeded configured timeout")
+
+        self.assertEqual(gemini_client.get_status_code(error), 408)
+        self.assertIn("timed out", gemini_client.get_friendly_error_message(error))
 
     def test_status_code_extraction_from_code_attribute(self):
         error = SimpleNamespace(code="503")

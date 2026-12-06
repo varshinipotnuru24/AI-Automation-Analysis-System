@@ -1,4 +1,5 @@
 # tests/test_report_saver.py
+import os
 import tempfile
 import unittest
 from datetime import datetime
@@ -101,3 +102,17 @@ class ReportSaverTests(unittest.TestCase):
             result = save_report("report", "task")
 
         self.assertIsNone(result)
+
+    @unittest.skipIf(os.name == "nt", "Directory symlink creation may require Windows privileges.")
+    def test_rejects_reports_directory_symlink_outside_project(self):
+        outside_directory = self.project_directory / "outside"
+        outside_directory.mkdir()
+        (self.project_directory / "reports").symlink_to(
+            outside_directory,
+            target_is_directory=True,
+        )
+
+        saved_path = self.save_in_temporary_project("safe", "task")
+
+        self.assertIsNone(saved_path)
+        self.assertEqual(list(outside_directory.iterdir()), [])
